@@ -12,10 +12,12 @@ export function MobileControls() {
   const visible = useIsMobileDevice();
   const isPaused = useGameStore((s) => s.isPaused);
   const togglePause = useGameStore((s) => s.togglePause);
+  const isNitroActive = useGameStore((s) => s.telemetry.isNitroActive);
 
   const stickBaseRef = useRef<HTMLDivElement>(null);
   const activeTouchIdRef = useRef<number | null>(null);
   const mouseDraggingRef = useRef(false);
+  const lastAccelTapRef = useRef<number>(0);
   const [knobPos, setKnobPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [stickActive, setStickActive] = useState(false);
 
@@ -148,10 +150,21 @@ export function MobileControls() {
   ) => {
     const press = () => {
       touchControlState[controlField] = true;
+      if (key === 'accel') {
+        const now = performance.now();
+        if (now - lastAccelTapRef.current < 360) {
+          // Double-tap on × (Gás) ignites Nitro while held!
+          touchControlState.nitro = true;
+        }
+        lastAccelTapRef.current = now;
+      }
       setPressed((p) => ({ ...p, [key]: true }));
     };
     const release = () => {
       touchControlState[controlField] = false;
+      if (key === 'accel') {
+        touchControlState.nitro = false;
+      }
       setPressed((p) => ({ ...p, [key]: false }));
     };
     return {
@@ -203,7 +216,7 @@ export function MobileControls() {
         </div>
       </div>
 
-      {/* RIGHT: PS2-Style Diamond Action Pads (△ = Pause/Resume) */}
+      {/* RIGHT: PS2-Style Diamond Action Pads (Icons only, bold neon glow) */}
       <div className="pointer-events-auto relative w-40 h-40 short:w-36 short:h-36 touch-none">
         {/* TOP: △ PAUSE / RESUME */}
         <button
@@ -215,16 +228,15 @@ export function MobileControls() {
             togglePause();
           }}
           aria-label={isPaused ? 'Retomar corrida' : 'Pausar corrida'}
-          className={`absolute top-0 left-1/2 -translate-x-1/2 rounded-full border-2 flex flex-col items-center justify-center transition active:scale-95 ${
+          className={`absolute top-0 left-1/2 -translate-x-1/2 rounded-full border-2 flex items-center justify-center transition active:scale-95 ${
             isPaused
-              ? 'bg-emerald-500/40 border-emerald-400 shadow-[0_0_20px_rgba(52,211,153,0.65)]'
-              : 'bg-veloster-navy/75 border-emerald-400/60 backdrop-blur-md'
+              ? 'bg-emerald-500/45 border-emerald-300 shadow-[0_0_24px_rgba(52,211,153,0.85)]'
+              : 'bg-veloster-navy/85 border-emerald-400/80 shadow-[0_0_14px_rgba(52,211,153,0.35)] backdrop-blur-md'
           }`}
           style={{ width: 52, height: 52 }}
         >
-          <span className="text-base font-black leading-none text-emerald-400">△</span>
-          <span className="text-[8px] font-bold uppercase tracking-wider text-slate-200">
-            {isPaused ? 'Play' : 'Pause'}
+          <span className="text-2xl font-black leading-none text-emerald-300 drop-shadow-[0_0_8px_rgba(52,211,153,0.9)]">
+            △
           </span>
         </button>
 
@@ -233,15 +245,16 @@ export function MobileControls() {
           type="button"
           {...bindPad('brake', 'backward')}
           aria-label="Freio e Ré"
-          className={`absolute left-0 top-1/2 -translate-y-1/2 rounded-full border-2 flex flex-col items-center justify-center transition active:scale-95 ${
+          className={`absolute left-0 top-1/2 -translate-y-1/2 rounded-full border-2 flex items-center justify-center transition active:scale-95 ${
             pressed.brake
-              ? 'bg-rose-500/40 border-rose-400 shadow-[0_0_20px_rgba(251,113,133,0.6)]'
-              : 'bg-veloster-navy/75 border-rose-400/60 backdrop-blur-md'
+              ? 'bg-rose-500/50 border-rose-300 shadow-[0_0_24px_rgba(251,113,133,0.85)]'
+              : 'bg-veloster-navy/85 border-rose-400/80 shadow-[0_0_14px_rgba(251,113,133,0.35)] backdrop-blur-md'
           }`}
           style={{ width: 52, height: 52 }}
         >
-          <span className="text-base font-black leading-none text-rose-400">□</span>
-          <span className="text-[8px] font-bold uppercase tracking-wider text-slate-200">Freio</span>
+          <span className="text-2xl font-black leading-none text-rose-300 drop-shadow-[0_0_8px_rgba(251,113,133,0.9)]">
+            □
+          </span>
         </button>
 
         {/* RIGHT: ○ DRIFT */}
@@ -249,31 +262,41 @@ export function MobileControls() {
           type="button"
           {...bindPad('drift', 'drift')}
           aria-label="Drift"
-          className={`absolute right-0 top-1/2 -translate-y-1/2 rounded-full border-2 flex flex-col items-center justify-center transition active:scale-95 ${
+          className={`absolute right-0 top-1/2 -translate-y-1/2 rounded-full border-2 flex items-center justify-center transition active:scale-95 ${
             pressed.drift
-              ? 'bg-veloster-amber/40 border-veloster-amber shadow-glow'
-              : 'bg-veloster-navy/75 border-veloster-amber/60 backdrop-blur-md'
+              ? 'bg-veloster-amber/50 border-veloster-gold shadow-[0_0_26px_rgba(255,122,24,0.9)]'
+              : 'bg-veloster-navy/85 border-veloster-amber/85 shadow-[0_0_14px_rgba(255,122,24,0.4)] backdrop-blur-md'
           }`}
           style={{ width: 52, height: 52 }}
         >
-          <span className="text-base font-black leading-none text-veloster-amber">○</span>
-          <span className="text-[8px] font-bold uppercase tracking-wider text-slate-200">Drift</span>
+          <span className="text-2xl font-black leading-none text-veloster-amber drop-shadow-[0_0_8px_rgba(255,122,24,0.95)]">
+            ○
+          </span>
         </button>
 
-        {/* BOTTOM: × ACELERAR */}
+        {/* BOTTOM: × ACELERAR (2× Toque = NITRO!) */}
         <button
           type="button"
           {...bindPad('accel', 'forward')}
-          aria-label="Acelerar"
-          className={`absolute bottom-0 left-1/2 -translate-x-1/2 rounded-full border-2 flex flex-col items-center justify-center transition active:scale-95 ${
-            pressed.accel
-              ? 'bg-sky-500/45 border-sky-300 shadow-[0_0_24px_rgba(56,189,248,0.7)]'
-              : 'bg-veloster-navy/80 border-sky-400/70 backdrop-blur-md'
+          aria-label="Acelerar (toque duplo para Nitro)"
+          className={`absolute bottom-0 left-1/2 -translate-x-1/2 rounded-full border-2 flex items-center justify-center transition active:scale-95 ${
+            pressed.accel && isNitroActive
+              ? 'bg-gradient-to-br from-veloster-orange/70 to-veloster-gold/70 border-veloster-gold shadow-[0_0_30px_rgba(234,179,8,0.95)] animate-pulse'
+              : pressed.accel
+                ? 'bg-sky-500/50 border-sky-200 shadow-[0_0_28px_rgba(56,189,248,0.9)]'
+                : 'bg-veloster-navy/90 border-sky-400/85 shadow-[0_0_16px_rgba(56,189,248,0.45)] backdrop-blur-md'
           }`}
           style={{ width: 60, height: 60 }}
         >
-          <span className="text-xl font-black leading-none text-sky-400">×</span>
-          <span className="text-[8px] font-bold uppercase tracking-wider text-white">Gás</span>
+          <span
+            className={`text-3xl font-black leading-none ${
+              pressed.accel && isNitroActive
+                ? 'text-veloster-gold drop-shadow-[0_0_10px_rgba(250,204,21,1)]'
+                : 'text-sky-300 drop-shadow-[0_0_10px_rgba(56,189,248,0.95)]'
+            }`}
+          >
+            ×
+          </span>
         </button>
       </div>
     </div>

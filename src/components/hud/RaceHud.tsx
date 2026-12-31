@@ -62,11 +62,7 @@ export function RaceHud() {
               </span>
             </div>
 
-            {gameMode === 'practice' ? (
-              <div className="glass-panel rounded-lg px-2 py-1 text-[10px] sm:text-xs font-display font-bold uppercase text-sky-400">
-                Treino
-              </div>
-            ) : (
+            {gameMode !== 'practice' && (
               <div className="glass-panel rounded-lg px-2.5 py-1 font-display text-xs sm:text-sm font-black text-veloster-amber tabular-nums">
                 {telemetry.racePosition}º
                 <span className="text-slate-400 text-[10px] font-semibold">
