@@ -6,6 +6,7 @@ import { CityWorld } from './CityWorld';
 import { DirectionalMarkers } from './DirectionalMarkers';
 import { PlayerCar } from './PlayerCar';
 import { AiRivals } from './AiRivals';
+import { RemotePlayerCar } from './RemotePlayerCar';
 import { useGameStore } from '../store/gameStore';
 
 export function RaceScene() {
@@ -19,15 +20,36 @@ export function RaceScene() {
   const [currentCheckpoint, setCurrentCheckpoint] = useState(0);
 
   const highQuality = graphicsQuality === 'high';
+  const isMobile =
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(pointer: coarse)').matches ||
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
+
+  // Cap mobile DPR to 1.25 max for dramatic GPU fragment savings while staying crisp
   const dpr: [number, number] =
-    graphicsQuality === 'low' ? [1, 1] : graphicsQuality === 'medium' ? [1, 1.5] : [1, 2];
+    graphicsQuality === 'low'
+      ? [1, 1]
+      : isMobile
+        ? [1, 1.25]
+        : graphicsQuality === 'medium'
+          ? [1, 1.5]
+          : [1, 2];
 
   return (
     <Canvas
-      shadows={highQuality}
+      shadows={highQuality && !isMobile}
       dpr={dpr}
-      camera={{ fov: 64, near: 0.3, far: 1600, position: [0, 6, 232] }}
-      gl={{ antialias: graphicsQuality !== 'low', powerPreference: 'high-performance' }}
+      camera={{ fov: 64, near: 0.5, far: isMobile ? 850 : 1400, position: [0, 6, 222] }}
+      gl={{
+        antialias: !isMobile && graphicsQuality !== 'low',
+        powerPreference: 'high-performance',
+        stencil: false,
+      }}
+      onCreated={({ gl }) => {
+        gl.domElement.addEventListener('webglcontextlost', (e) => {
+          e.preventDefault();
+        });
+      }}
       className="w-full h-full"
     >
       <CityWorld city={city} highQuality={highQuality} runId={raceRunId} />
@@ -38,6 +60,7 @@ export function RaceScene() {
       />
       <PlayerCar route={route} runId={raceRunId} onCheckpointChange={setCurrentCheckpoint} />
       <AiRivals route={route} runId={raceRunId} mode={gameMode} />
+      {gameMode === 'p2p' && <RemotePlayerCar />}
     </Canvas>
   );
 }

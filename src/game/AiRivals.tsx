@@ -48,6 +48,7 @@ function normalizeAngle(a: number): number {
 export function AiRivals({ route, runId, mode }: AiRivalsProps) {
   const selectedVehicleId = useGameStore((s) => s.selectedVehicleId);
   const isPaused = useGameStore((s) => s.isPaused);
+  const countdownActive = useGameStore((s) => s.countdownActive);
   const screen = useGameStore((s) => s.screen);
 
   const count = mode === 'vs-ai' ? 2 : mode === 'career' ? 1 : 0;
@@ -99,7 +100,7 @@ export function AiRivals({ route, runId, mode }: AiRivalsProps) {
   }, [rivalConfigs]);
 
   useFrame((_, delta) => {
-    if (isPaused || count === 0) return;
+    if (isPaused || countdownActive || count === 0) return;
     const dt = Math.min(delta, 0.05);
     const states = statesRef.current;
 

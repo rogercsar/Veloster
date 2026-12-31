@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Car, ChevronLeft, ChevronRight, Download, MapPin, Play, Settings, Trophy } from 'lucide-react';
 import { CITIES_REGISTRY, getCityById, getVehicleById } from '../../game/assetsRegistry';
+import { RadioWidget } from '../hud/RadioWidget';
 import { useGameStore } from '../../store/gameStore';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -107,9 +108,9 @@ export function MainMenu() {
 
       {/* Center stays 100% OPEN so the 3D Car & Live City shine cleanly */}
 
-      {/* AAA Bottom Dock: Compact District Carousel + Vehicle Tag (Left) & Bold PLAY CTA (Right) */}
+      {/* AAA Bottom Dock: District Switcher + Online Radio (Left) & Bold PLAY CTA (Right) */}
       <div className="flex items-end justify-between gap-3">
-        {/* Bottom-Left: District Switcher + Active Car */}
+        {/* Bottom-Left: District Switcher + Active Car + Online Radio */}
         <div className="pointer-events-auto flex flex-col gap-1.5">
           {/* Active Car subtle label */}
           <div className="flex items-center gap-2 px-1">
@@ -122,33 +123,38 @@ export function MainMenu() {
             </span>
           </div>
 
-          {/* Sleek Single-Row District Selector (< City Name >) */}
-          <div className="glass-panel rounded-xl px-2 py-1.5 sm:px-3 sm:py-2 flex items-center gap-2 sm:gap-3">
-            <button
-              onClick={() => cycleCity(-1)}
-              aria-label="Distrito anterior"
-              className="p-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-veloster-amber transition active:scale-90"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Sleek Single-Row District Selector (< City Name >) */}
+            <div className="glass-panel rounded-xl px-2 py-1.5 sm:px-3 sm:py-2 flex items-center gap-2 sm:gap-3">
+              <button
+                onClick={() => cycleCity(-1)}
+                aria-label="Distrito anterior"
+                className="p-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-veloster-amber transition active:scale-90"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
 
-            <div className="min-w-[130px] sm:min-w-[175px] text-center">
-              <div className="flex items-center justify-center gap-1 text-[9px] uppercase tracking-[0.2em] text-veloster-gold font-bold">
-                <MapPin className="w-2.5 h-2.5" />
-                Distrito {cityIndex + 1}/{CITIES_REGISTRY.length}
+              <div className="min-w-[115px] sm:min-w-[165px] text-center">
+                <div className="flex items-center justify-center gap-1 text-[9px] uppercase tracking-[0.2em] text-veloster-gold font-bold">
+                  <MapPin className="w-2.5 h-2.5" />
+                  Distrito {cityIndex + 1}/{CITIES_REGISTRY.length}
+                </div>
+                <div className="font-display text-xs sm:text-sm font-bold text-white truncate">
+                  {city.name}
+                </div>
               </div>
-              <div className="font-display text-xs sm:text-sm font-bold text-white truncate">
-                {city.name}
-              </div>
+
+              <button
+                onClick={() => cycleCity(1)}
+                aria-label="Próximo distrito"
+                className="p-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-veloster-amber transition active:scale-90"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
 
-            <button
-              onClick={() => cycleCity(1)}
-              aria-label="Próximo distrito"
-              className="p-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-veloster-amber transition active:scale-90"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+            {/* Online Radio Player */}
+            <RadioWidget compact />
           </div>
         </div>
 

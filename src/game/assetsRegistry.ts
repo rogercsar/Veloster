@@ -197,8 +197,8 @@ export const CITIES_REGISTRY: CityAsset[] = [
     position: [0, -1.8, 0],
     skyPreset: 'night',
     skyHdr: './skys/full-moon-night.hdr',
-    fogColor: '#071024',
-    ambientIntensity: 0.55,
+    fogColor: '#1b2c4a',
+    ambientIntensity: 1.15,
     dimensions: [200.7, 128.3, 220.7],
   },
   {
@@ -212,8 +212,8 @@ export const CITIES_REGISTRY: CityAsset[] = [
     position: [0, -3.2, 0],
     skyPreset: 'sunset',
     skyHdr: './skys/pink-dawn.hdr',
-    fogColor: '#1b1630',
-    ambientIntensity: 0.72,
+    fogColor: '#4c3563',
+    ambientIntensity: 1.35,
     dimensions: [320.039, 51.06, 240.004],
   },
   {
@@ -227,8 +227,8 @@ export const CITIES_REGISTRY: CityAsset[] = [
     position: [0, -8.2, 0],
     skyPreset: 'night',
     skyHdr: './skys/blue-hour.hdr',
-    fogColor: '#091326',
-    ambientIntensity: 0.58,
+    fogColor: '#243b61',
+    ambientIntensity: 1.2,
     dimensions: [240.004, 155.75, 270.6],
   },
   {
@@ -242,8 +242,8 @@ export const CITIES_REGISTRY: CityAsset[] = [
     position: [0, -3.2, 0],
     skyPreset: 'sunset',
     skyHdr: './skys/golden-sunset.hdr',
-    fogColor: '#1f172a',
-    ambientIntensity: 0.75,
+    fogColor: '#543c52',
+    ambientIntensity: 1.4,
     dimensions: [360.35, 63.75, 300.004],
   },
   {
@@ -257,8 +257,8 @@ export const CITIES_REGISTRY: CityAsset[] = [
     position: [0, -3.2, 0],
     skyPreset: 'night',
     skyHdr: './skys/milky-way-night.hdr',
-    fogColor: '#110d24',
-    ambientIntensity: 0.62,
+    fogColor: '#2b204d',
+    ambientIntensity: 1.2,
     dimensions: [360.004, 156.45, 300.004],
   },
   {
@@ -272,8 +272,8 @@ export const CITIES_REGISTRY: CityAsset[] = [
     position: [0, -5.2, 0],
     skyPreset: 'night',
     skyHdr: './skys/grey-overcast.hdr',
-    fogColor: '#081726',
-    ambientIntensity: 0.6,
+    fogColor: '#364d63',
+    ambientIntensity: 1.3,
     dimensions: [320.9, 95.75, 280.452],
   },
 ];
@@ -295,9 +295,7 @@ export const TRAFFIC_VEHICLE_URLS: string[] = [
   './models/passeio/seventies-pickup-truck.glb',
 ];
 
-/** Preload default vehicle and pedestrian model for snappy startup */
+/** Preload only the default vehicle on boot to keep mobile RAM & startup fast */
 export function preloadDefaultAssets(): void {
   useGLTF.preload(VEHICLES_REGISTRY[0].url);
-  useGLTF.preload(PEDESTRIAN_MODEL_URL);
-  TRAFFIC_VEHICLE_URLS.forEach((url) => useGLTF.preload(url));
 }

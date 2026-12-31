@@ -2,6 +2,7 @@ import { Camera, Car, Home, Pause, Play, RotateCcw } from 'lucide-react';
 import { getCityById, getVehicleById } from '../../game/assetsRegistry';
 import { useGameStore } from '../../store/gameStore';
 import { formatRaceTime } from '../hud/RaceHud';
+import { RadioWidget } from '../hud/RadioWidget';
 
 export function PauseModal() {
   const isPaused = useGameStore((s) => s.isPaused);
@@ -66,6 +67,11 @@ export function PauseModal() {
               {vehicle.name}
             </div>
           </div>
+        </div>
+
+        {/* Online Radio Quick Control */}
+        <div className="flex justify-center">
+          <RadioWidget compact />
         </div>
 
         {/* Action Buttons */}

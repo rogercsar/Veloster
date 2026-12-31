@@ -1,4 +1,4 @@
-const CACHE_NAME = 'veloster-pwa-v1';
+const CACHE_NAME = 'veloster-pwa-v2';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -32,21 +32,24 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
+  // Never intercept HTTP Range requests (e.g., audio streaming returns 206 Partial Content)
+  if (req.headers.has('range')) return;
+
   const url = new URL(req.url);
-  // Skip cross-origin API calls (e.g. Supabase) so rankings stay live
   if (url.origin !== self.location.origin) return;
 
-  // Cache-first for heavy 3D .glb models, HDRI skies, and images
+  // Cache-first for heavy 3D .glb models, HDRI skies, sounds, and images (strictly status 200)
   if (
     url.pathname.includes('/models/') ||
     url.pathname.includes('/skys/') ||
+    url.pathname.includes('/sounds/') ||
     url.pathname.includes('/images/')
   ) {
     event.respondWith(
       caches.match(req).then((cached) => {
         if (cached) return cached;
         return fetch(req).then((res) => {
-          if (res.ok) {
+          if (res.status === 200 && res.type === 'basic') {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
           }
@@ -61,7 +64,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res.ok) {
+        if (res.status === 200 && res.type === 'basic') {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
         }

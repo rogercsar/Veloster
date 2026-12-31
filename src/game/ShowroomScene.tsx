@@ -36,14 +36,16 @@ function ShowroomTurntable({ isGarage }: { isGarage: boolean }) {
 
       <ContactShadows
         position={[0, 0.01, 0]}
-        opacity={0.75}
+        frames={1}
+        resolution={256}
+        opacity={0.7}
         scale={12}
         blur={2.0}
         far={4}
       />
 
       <Sparkles
-        count={40}
+        count={24}
         scale={[10, 4, 10]}
         size={2}
         speed={0.3}
@@ -90,18 +92,26 @@ function ResponsiveShowroomCamera({ isGarage }: { isGarage: boolean }) {
 export function ShowroomScene() {
   const screen = useGameStore((s) => s.screen);
   const selectedCityId = useGameStore((s) => s.selectedCityId);
+  const graphicsQuality = useGameStore((s) => s.settings.graphicsQuality);
   const city = useMemo(() => getCityById(selectedCityId), [selectedCityId]);
   const isGarage = screen === 'garage';
+  const highQuality = graphicsQuality === 'high';
 
   return (
     <Canvas
-      shadows
-      dpr={[1, 2]}
-      camera={{ position: [5.6, 2.4, 166.4], fov: 44, near: 0.3, far: 1400 }}
+      shadows={highQuality}
+      dpr={highQuality ? [1, 1.5] : [1, 1.15]}
+      camera={{ position: [5.6, 2.4, 166.4], fov: 44, near: 0.5, far: highQuality ? 1200 : 750 }}
+      gl={{ antialias: highQuality, powerPreference: 'high-performance', stencil: false }}
+      onCreated={({ gl }) => {
+        gl.domElement.addEventListener('webglcontextlost', (e) => {
+          e.preventDefault();
+        });
+      }}
       className="w-full h-full"
     >
       {/* Live Selected City Map rendered right behind the car! */}
-      <CityWorld city={city} previewOnly highQuality />
+      <CityWorld city={city} previewOnly highQuality={highQuality} />
 
       {/* Showroom Key & Rim Spotlights on the Car */}
       <spotLight

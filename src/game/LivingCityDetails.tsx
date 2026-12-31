@@ -143,8 +143,11 @@ function MannequinPedestrians({ pedestrians }: { pedestrians: PedestrianAgent[] 
     return { walkClip: walk, waveClip: wave };
   }, [animations]);
 
-  // Keep skeletal pedestrian count smooth (16 animated avatars on high, 10 on low)
-  const activeList = useMemo(() => pedestrians.slice(0, 16), [pedestrians]);
+  // Keep skeletal pedestrian count GPU-friendly (4 on low/mobile, 8 on high)
+  const activeList = useMemo(
+    () => pedestrians.slice(0, useGameStore.getState().settings.graphicsQuality === 'high' ? 8 : 4),
+    [pedestrians]
+  );
 
   return (
     <group>
@@ -314,7 +317,7 @@ export function LivingCityDetails({ cityId, highQuality = true }: LivingCityDeta
         shirtColor: '#38bdf8',
       },
     ];
-    const pedCount = highQuality ? 16 : 10;
+    const pedCount = highQuality ? 8 : 4;
     for (let i = 2; i < pedCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       pedestrians.push({
@@ -328,9 +331,9 @@ export function LivingCityDetails({ cityId, highQuality = true }: LivingCityDeta
       });
     }
 
-    // 2. Real 3D Passenger Traffic Cars cruising outer lanes
+    // 2. Real 3D Passenger Traffic Cars cruising outer lanes (VRAM-friendly count)
     const traffic: TrafficCarAgent[] = [];
-    const trafficCount = highQuality ? 14 : 8;
+    const trafficCount = highQuality ? 8 : 4;
     const pickModel = (idx: number) => {
       // Extra yellow taxis in New York!
       if (cityId === 'new-york-neon-crossroads' && idx % 3 === 0) {

@@ -4,12 +4,13 @@ import { CITIES_REGISTRY, VEHICLES_REGISTRY } from '../game/assetsRegistry';
 export type GameScreen =
   | 'menu'
   | 'mode-select'
+  | 'multiplayer'
   | 'garage'
   | 'leaderboard'
   | 'settings'
   | 'racing'
   | 'finished';
-export type GameMode = 'career' | 'vs-ai' | 'practice';
+export type GameMode = 'career' | 'vs-ai' | 'practice' | 'p2p';
 export type CameraMode = 'chase' | 'hood' | 'far';
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
@@ -51,6 +52,7 @@ interface GameState {
   careerCompletedCities: string[];
   cameraMode: CameraMode;
   isPaused: boolean;
+  countdownActive: boolean;
   raceRunId: number;
   lastFinishTimeMs: number | null;
   lastRacePosition: number;
@@ -64,6 +66,7 @@ interface GameState {
   cycleCameraMode: () => void;
   togglePause: () => void;
   setPaused: (paused: boolean) => void;
+  finishCountdown: () => void;
   startRace: (mode?: GameMode, cityIdOverride?: string) => void;
   restartRace: () => void;
   finishRace: (elapsedMs: number, position: number) => void;
@@ -74,10 +77,17 @@ interface GameState {
 const SETTINGS_STORAGE_KEY = 'veloster_settings_v1';
 const CAREER_STORAGE_KEY = 'veloster_career_v1';
 
+function detectMobileDefaultQuality(): GraphicsQuality {
+  if (typeof window === 'undefined') return 'high';
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+  const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  return coarse || mobileUa ? 'low' : 'high';
+}
+
 function loadSavedSettings(): PlayerSettings {
   const defaults: PlayerSettings = {
     playerName: 'Piloto',
-    graphicsQuality: 'high',
+    graphicsQuality: detectMobileDefaultQuality(),
     steeringSensitivity: 1.0,
     showMinimap: true,
     soundEnabled: true,
@@ -139,6 +149,7 @@ export const useGameStore = create<GameState>((set) => ({
   careerCompletedCities: loadCareerProgress(),
   cameraMode: 'chase',
   isPaused: false,
+  countdownActive: false,
   raceRunId: 1,
   lastFinishTimeMs: null,
   lastRacePosition: 1,
@@ -165,15 +176,19 @@ export const useGameStore = create<GameState>((set) => ({
 
   setPaused: (isPaused) => set({ isPaused }),
 
+  finishCountdown: () => set({ countdownActive: false }),
+
   startRace: (mode, cityIdOverride) =>
     set((state) => {
       const activeMode = mode ?? state.gameMode;
-      const totalRacers = activeMode === 'vs-ai' ? 3 : activeMode === 'career' ? 2 : 1;
+      const totalRacers =
+        activeMode === 'vs-ai' ? 3 : activeMode === 'career' || activeMode === 'p2p' ? 2 : 1;
       return {
         screen: 'racing',
         gameMode: activeMode,
         selectedCityId: cityIdOverride ?? state.selectedCityId,
         isPaused: false,
+        countdownActive: true,
         raceRunId: state.raceRunId + 1,
         lastFinishTimeMs: null,
         lastRacePosition: 1,
@@ -183,10 +198,16 @@ export const useGameStore = create<GameState>((set) => ({
 
   restartRace: () =>
     set((state) => {
-      const totalRacers = state.gameMode === 'vs-ai' ? 3 : state.gameMode === 'career' ? 2 : 1;
+      const totalRacers =
+        state.gameMode === 'vs-ai'
+          ? 3
+          : state.gameMode === 'career' || state.gameMode === 'p2p'
+            ? 2
+            : 1;
       return {
         screen: 'racing',
         isPaused: false,
+        countdownActive: true,
         raceRunId: state.raceRunId + 1,
         lastFinishTimeMs: null,
         lastRacePosition: 1,

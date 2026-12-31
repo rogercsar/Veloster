@@ -1,8 +1,22 @@
-import { AlertTriangle, Camera, Flag, Navigation, Pause, RotateCcw, Timer, Home } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Camera,
+  Flag,
+  Mic,
+  MicOff,
+  Navigation,
+  Pause,
+  RotateCcw,
+  Timer,
+  Home,
+} from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
+import { p2pManager, type P2PUiState } from '../../lib/p2pMultiplayer';
 import { Speedometer } from './Speedometer';
 import { Minimap } from './Minimap';
 import { MobileControls, useIsMobileDevice } from './MobileControls';
+import { RadioWidget } from './RadioWidget';
 
 export function formatRaceTime(ms: number): string {
   const totalSec = Math.max(0, ms / 1000);
@@ -23,6 +37,11 @@ export function RaceHud() {
   const togglePause = useGameStore((s) => s.togglePause);
   const setScreen = useGameStore((s) => s.setScreen);
   const isMobile = useIsMobileDevice();
+  const [p2p, setP2P] = useState<P2PUiState>(() => p2pManager.getState());
+
+  useEffect(() => {
+    return p2pManager.subscribe(setP2P);
+  }, []);
 
   const arrowDeg = (telemetry.offRouteArrowAngle * 180) / Math.PI;
 
@@ -84,9 +103,25 @@ export function RaceHud() {
           )}
         </div>
 
-        {/* Top-Right: Quick Actions (+ Compact Speedometer on Mobile) */}
+        {/* Top-Right: Quick Actions + Mic Mute (P2P) + Online Radio (+ Compact Speedometer on Mobile) */}
         <div className="flex flex-col items-end gap-1.5">
           <div className="pointer-events-auto flex items-center gap-1.5">
+            {gameMode === 'p2p' && p2p.micEnabled && (
+              <button
+                onClick={() => p2pManager.toggleMuteMic()}
+                title={p2p.micMuted ? 'Ativar Microfone' : 'Silenciar Microfone'}
+                className={`glass-panel rounded-lg p-1.5 transition border ${
+                  p2p.micMuted
+                    ? 'border-rose-400/50 text-rose-400'
+                    : 'border-emerald-400/50 text-emerald-400'
+                }`}
+              >
+                {p2p.micMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+              </button>
+            )}
+            <div className="hidden sm:block">
+              <RadioWidget compact />
+            </div>
             <button
               onClick={cycleCameraMode}
               title="Alternar Câmera (C)"

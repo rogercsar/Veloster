@@ -17,6 +17,8 @@ import {
 import { VehicleModel, type VehicleMotionRef } from './VehicleModel';
 import { liveCarImpactRef } from './SmashableProps';
 import { aiProgressRef } from './AiRivals';
+import { playNitroSnarl, raceAudioEngine } from './soundEffects';
+import { p2pManager, remotePlayerRef } from '../lib/p2pMultiplayer';
 import { useGameStore } from '../store/gameStore';
 import { submitRaceResult } from '../lib/supabase';
 
@@ -44,6 +46,7 @@ export function PlayerCar({ route, runId, onCheckpointChange }: PlayerCarProps) 
   const selectedVehicleId = useGameStore((s) => s.selectedVehicleId);
   const cameraMode = useGameStore((s) => s.cameraMode);
   const isPaused = useGameStore((s) => s.isPaused);
+  const countdownActive = useGameStore((s) => s.countdownActive);
   const cycleCameraMode = useGameStore((s) => s.cycleCameraMode);
   const togglePause = useGameStore((s) => s.togglePause);
   const settings = useGameStore((s) => s.settings);
@@ -69,6 +72,7 @@ export function PlayerCar({ route, runId, onCheckpointChange }: PlayerCarProps) 
   const hudTimerRef = useRef(0);
   const smokeSpawnRef = useRef(0);
   const wheelMotionRef = useRef<VehicleMotionRef>({ speed: 0, steer: 0 });
+  const wasNitroRef = useRef(false);
 
   const smokePoolRef = useRef<SmokeParticle[]>(
     Array.from({ length: MAX_SMOKE }, () => ({
@@ -104,7 +108,20 @@ export function PlayerCar({ route, runId, onCheckpointChange }: PlayerCarProps) 
       route.startPosition[2] + 12.5
     );
     camera.lookAt(route.startPosition[0], route.startPosition[1] + 1.5, route.startPosition[2] - 12);
+
+    raceAudioEngine.start();
+    return () => {
+      raceAudioEngine.stop();
+    };
   }, [route, runId, camera, onCheckpointChange]);
+
+  useEffect(() => {
+    if (isPaused || screen !== 'racing') {
+      raceAudioEngine.pause();
+    } else {
+      raceAudioEngine.start();
+    }
+  }, [isPaused, screen]);
 
   const inputRef = useVehicleControls({
     onCycleCamera: cycleCameraMode,
@@ -133,8 +150,20 @@ export function PlayerCar({ route, runId, onCheckpointChange }: PlayerCarProps) 
     const input = getMergedControlInput(inputRef.current);
 
     if (screen === 'racing' && !finishedRef.current) {
-      elapsedMsRef.current += dt * 1000;
-      stepArcadePhysics(state, input, vehicle.stats, dt, settings.steeringSensitivity);
+      if (countdownActive) {
+        // Allow engine revving on the starting grid while locked before GO!
+        state.speed = 0;
+        raceAudioEngine.update(input.forward ? 0.72 : 0.14, 0, input.forward, false);
+      } else {
+        elapsedMsRef.current += dt * 1000;
+        stepArcadePhysics(state, input, vehicle.stats, dt, settings.steeringSensitivity);
+        const { rpm } = computeGearAndRpm(state.speed, vehicle.stats.topSpeedKmh);
+        raceAudioEngine.update(rpm, Math.abs(state.speed * 3.6), input.forward, state.isNitroActive);
+        if (state.isNitroActive && !wasNitroRef.current) {
+          playNitroSnarl();
+        }
+        wasNitroRef.current = state.isNitroActive;
+      }
     } else {
       // Gentle coast-down on finish screen
       state.speed *= Math.max(0, 1 - 2.2 * dt);
@@ -260,7 +289,7 @@ export function PlayerCar({ route, runId, onCheckpointChange }: PlayerCarProps) 
     const speedKmh = Math.abs(state.speed * 3.6);
     if (speedKmh > topSpeedRef.current) topSpeedRef.current = speedKmh;
 
-    // Compute live race position against AI rivals (1 = 1st place)
+    // Compute live race position against AI rivals and/or online P2P opponent (1 = 1st place)
     const computePosition = (wpIdx: number, distToNext: number) => {
       let rank = 1;
       for (const ai of aiProgressRef.racers) {
@@ -269,6 +298,15 @@ export function PlayerCar({ route, runId, onCheckpointChange }: PlayerCarProps) 
         } else if (ai.checkpointIdx > wpIdx) {
           rank++;
         } else if (ai.checkpointIdx === wpIdx && ai.distanceToNext < distToNext) {
+          rank++;
+        }
+      }
+      if (useGameStore.getState().gameMode === 'p2p' && remotePlayerRef.connected) {
+        if (
+          remotePlayerRef.finished ||
+          remotePlayerRef.checkpointIdx > wpIdx ||
+          (remotePlayerRef.checkpointIdx === wpIdx && remotePlayerRef.distanceToNext < distToNext)
+        ) {
           rank++;
         }
       }
@@ -322,7 +360,23 @@ export function PlayerCar({ route, runId, onCheckpointChange }: PlayerCarProps) 
 
       const { gear, rpm } = computeGearAndRpm(state.speed, vehicle.stats.topSpeedKmh);
       const liveRank = computePosition(wpIdx, distToNext);
-      const totalRacers = 1 + aiProgressRef.racers.length;
+      const isP2P = useGameStore.getState().gameMode === 'p2p';
+      const totalRacers = isP2P ? 2 : 1 + aiProgressRef.racers.length;
+
+      // Stream live telemetry over WebRTC DataChannel when racing online P2P
+      if (isP2P) {
+        p2pManager.sendTelemetry({
+          x: state.x,
+          z: state.z,
+          heading: state.heading + state.driftSlipAngle,
+          speed: state.speed,
+          steer: state.steerSmoothed,
+          vehicleId: vehicle.id,
+          checkpointIdx: wpIdx,
+          distanceToNext: distToNext,
+          finished: finishedRef.current,
+        });
+      }
 
       updateTelemetry({
         speedKmh: Math.round(speedKmh),

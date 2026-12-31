@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useProgress } from '@react-three/drei';
+import { playStartupIntroSound } from '../../game/soundEffects';
 
 interface LoadingScreenProps {
   onComplete: () => void;
@@ -26,8 +27,9 @@ export function LoadingScreen({ onComplete }: LoadingScreenProps) {
   const [tipIndex] = useState(() => Math.floor(Math.random() * LOADING_TIPS.length));
 
   useEffect(() => {
+    playStartupIntroSound();
     const startTime = performance.now();
-    const minDurationMs = 1750;
+    const minDurationMs = 2800;
     let rafId = 0;
     let finished = false;
 

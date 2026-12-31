@@ -278,10 +278,10 @@ export function CityWorld({
       return false;
     };
 
-    // 1. Dense Urban City Blocks (both downtown core and outer skyline)
-    const blockStep = 64;
-    const minCoord = -720;
-    const maxCoord = 720;
+    // 1. Dense Urban City Blocks (lighter footprint on mobile/low quality)
+    const blockStep = highQuality ? 64 : 84;
+    const minCoord = highQuality ? -720 : -540;
+    const maxCoord = highQuality ? 720 : 540;
 
     for (let bx = minCoord; bx <= maxCoord; bx += blockStep) {
       for (let bz = -840; bz <= 440; bz += blockStep) {
@@ -484,27 +484,29 @@ export function CityWorld({
   return (
     <group>
       <color attach="background" args={[city.fogColor]} />
-      <fogExp2 attach="fog" args={[city.fogColor, isSunset ? 0.0012 : 0.0014]} />
+      <fogExp2 attach="fog" args={[city.fogColor, isSunset ? 0.0007 : 0.00085]} />
 
-      {/* Photorealistic Local HDRI Skybox & Reflections from public/skys/ */}
+      {/* Photorealistic Local HDRI Skybox & Natural Reflections (256 resolution prevents GPU VRAM spikes) */}
       <Suspense fallback={null}>
         <Environment
           files={city.skyHdr}
+          resolution={256}
           background
-          backgroundBlurriness={0.04}
-          environmentIntensity={isSunset ? 1.1 : 0.85}
+          backgroundBlurriness={0.02}
+          backgroundIntensity={1.35}
+          environmentIntensity={isSunset ? 1.55 : 1.3}
         />
       </Suspense>
 
-      {/* City Atmospheric Lighting */}
-      <ambientLight intensity={city.ambientIntensity} color={isSunset ? '#ffd8b5' : '#93c5fd'} />
+      {/* Natural Urban Lighting (bright hemisphere + sunlight + soft fill) */}
+      <ambientLight intensity={city.ambientIntensity} color={isSunset ? '#fff1e0' : '#dbeafe'} />
       <hemisphereLight
-        args={[isSunset ? '#fb923c' : '#1e3a8a', '#090d1a', isSunset ? 0.9 : 0.7]}
+        args={[isSunset ? '#fed7aa' : '#93c5fd', '#334155', isSunset ? 1.45 : 1.25]}
       />
       <directionalLight
-        position={[140, 220, 120]}
-        intensity={isSunset ? 1.65 : 1.15}
-        color={isSunset ? '#fdba74' : '#dbeafe'}
+        position={[140, 240, 140]}
+        intensity={isSunset ? 2.6 : 2.1}
+        color={isSunset ? '#ffedd5' : '#f1f5f9'}
         castShadow={highQuality && !previewOnly}
         shadow-mapSize-width={1024}
         shadow-mapSize-height={1024}
@@ -513,6 +515,11 @@ export function CityWorld({
         shadow-camera-right={220}
         shadow-camera-top={220}
         shadow-camera-bottom={-220}
+      />
+      <directionalLight
+        position={[-120, 120, -140]}
+        intensity={0.85}
+        color={isSunset ? '#f9a8d4' : '#7dd3fc'}
       />
 
       {/* Base Ground */}
@@ -626,10 +633,8 @@ export function CityWorld({
       {/* Custom Signature Landmarks per City (NY LED Screens, Vegas Casinos/Pyramid, Miami Deco, Chicago El Train, LA Sign, Seattle Wheel) */}
       <CityLandmarks cityId={city.id} />
 
-      {/* Living City Details: Pedestrians, Ambient Traffic, Crosswalks, Traffic Lights & Glow Pools */}
-      <LivingCityDetails cityId={city.id} highQuality={highQuality} />
-
-      {/* Dynamic Smashable Tables, Chairs & Cones (fly and roll on collision!) */}
+      {/* Living City Details & Smashables only in active Race (keeps Menu/Garage VRAM ultra-light) */}
+      {!previewOnly && <LivingCityDetails cityId={city.id} highQuality={highQuality} />}
       {!previewOnly && <SmashableProps cityId={city.id} runId={runId} />}
     </group>
   );

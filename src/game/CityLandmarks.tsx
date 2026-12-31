@@ -70,8 +70,8 @@ function TimesSquareVideoScreen({
 }) {
   const { canvas, ctx, texture } = useMemo(() => {
     const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 256;
+    c.width = 256;
+    c.height = 128;
     const context = c.getContext('2d')!;
     const tex = new THREE.CanvasTexture(c);
     return { canvas: c, ctx: context, texture: tex };
@@ -86,7 +86,7 @@ function TimesSquareVideoScreen({
   useFrame(({ clock }, delta) => {
     if (useGameStore.getState().isPaused) return;
     timerRef.current += delta;
-    if (timerRef.current < 0.08) return; // ~12 FPS crisp LED animation
+    if (timerRef.current < 0.22) return; // ~4.5 FPS low-overhead LED billboard update
     timerRef.current = 0;
 
     const t = clock.getElapsedTime();
@@ -98,35 +98,32 @@ function TimesSquareVideoScreen({
 
     // Animated neon equalizer / speed bars
     const colors = ['#38bdf8', '#ff7a18', '#f43f5e', '#facc15'];
-    for (let i = 0; i < 16; i++) {
-      const h = 30 + Math.abs(Math.sin(t * 3.5 + i * 0.55 + variant)) * 110;
+    for (let i = 0; i < 8; i++) {
+      const h = 15 + Math.abs(Math.sin(t * 3.5 + i * 0.7 + variant)) * 55;
       ctx.fillStyle = colors[(i + variant) % colors.length];
-      ctx.globalAlpha = 0.25;
-      ctx.fillRect(i * 32 + 4, 256 - h, 24, h);
+      ctx.globalAlpha = 0.28;
+      ctx.fillRect(i * 32 + 4, 128 - h, 24, h);
     }
     ctx.globalAlpha = 1;
 
     // Glowing border
     const borderCol = slide === 0 ? '#38bdf8' : slide === 1 ? '#ff7a18' : '#f43f5e';
     ctx.strokeStyle = borderCol;
-    ctx.lineWidth = 8;
-    ctx.strokeRect(8, 8, 496, 240);
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 248, 120);
 
     // Headline text
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 58px sans-serif';
-    ctx.shadowColor = borderCol;
-    ctx.shadowBlur = 20;
+    ctx.font = '900 28px sans-serif';
     const headlines = ['VELOSTER NYC', 'MIDTOWN LIVE', 'STREET KINGS'];
     const subs = ['TIMES CROSSROADS • 24/7', 'HIGH SPEED • NO LIMITS', 'OPEN CITY RACING'];
-    ctx.fillText(headlines[slide], 256, 108);
+    ctx.fillText(headlines[slide], 128, 52);
 
     ctx.fillStyle = borderCol;
-    ctx.font = '700 26px monospace';
-    ctx.shadowBlur = 8;
-    ctx.fillText(subs[slide], 256, 174);
+    ctx.font = '700 13px monospace';
+    ctx.fillText(subs[slide], 128, 88);
 
     texture.needsUpdate = true;
   });
