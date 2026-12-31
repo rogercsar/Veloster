@@ -31,46 +31,14 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
 
 const LOCAL_LEADERBOARD_KEY = 'veloster_local_leaderboard_v1';
 
-const SEED_LEADERBOARD: LeaderboardEntry[] = [
-  {
-    id: 'seed-1',
-    player_name: 'KAI_DRIFT',
-    city_id: 'new-york-neon-crossroads',
-    vehicle_id: 'gt-endurance-car',
-    time_ms: 68420,
-    top_speed_kmh: 312,
-    created_at: new Date(Date.now() - 86400000 * 2).toISOString(),
-  },
-  {
-    id: 'seed-2',
-    player_name: 'RAFAEL_GT',
-    city_id: 'new-york-neon-crossroads',
-    vehicle_id: 'touring-race-car',
-    time_ms: 72150,
-    top_speed_kmh: 294,
-    created_at: new Date(Date.now() - 86400000).toISOString(),
-  },
-  {
-    id: 'seed-3',
-    player_name: 'MIAMI_VICE',
-    city_id: 'miami-beach-deco-drive',
-    vehicle_id: 'race-pace-car',
-    time_ms: 69880,
-    top_speed_kmh: 304,
-    created_at: new Date(Date.now() - 43200000).toISOString(),
-  },
-];
-
 function readLocalLeaderboard(): LeaderboardEntry[] {
   try {
     const raw = localStorage.getItem(LOCAL_LEADERBOARD_KEY);
-    if (!raw) {
-      localStorage.setItem(LOCAL_LEADERBOARD_KEY, JSON.stringify(SEED_LEADERBOARD));
-      return SEED_LEADERBOARD;
-    }
-    return JSON.parse(raw) as LeaderboardEntry[];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as LeaderboardEntry[];
+    return Array.isArray(parsed) ? parsed.filter((e) => !e.id?.startsWith('seed-')) : [];
   } catch {
-    return SEED_LEADERBOARD;
+    return [];
   }
 }
 
