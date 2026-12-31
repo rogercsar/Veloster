@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { VEHICLES_REGISTRY, type VehicleAsset } from './assetsRegistry';
 import type { CityRoute } from './routes';
 import { VehicleModel, type VehicleMotionRef } from './VehicleModel';
+import { collisionWorld } from './collisionWorld';
 import { useGameStore, type GameMode } from '../store/gameStore';
 
 export interface AiRacerProgress {
@@ -93,6 +94,7 @@ export function AiRivals({ route, runId, mode }: AiRivalsProps) {
     }));
     return () => {
       aiProgressRef.racers = [];
+      rivalConfigs.forEach((c) => collisionWorld.removeVehicle(c.id));
     };
   }, [rivalConfigs]);
 
@@ -144,6 +146,7 @@ export function AiRivals({ route, runId, mode }: AiRivalsProps) {
         grp.position.set(ai.x, 0, ai.z);
         grp.rotation.y = ai.heading;
       }
+      collisionWorld.upsertVehicle(ai.id, ai.x, ai.z, 1.65);
       if (motionRefs.current[i]) {
         motionRefs.current[i].current.speed = ai.speed;
       }

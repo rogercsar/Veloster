@@ -95,13 +95,15 @@ export function RaceHud() {
               <Camera className="w-3.5 h-3.5 text-veloster-amber" />
               <span className="uppercase hidden sm:inline">{cameraMode}</span>
             </button>
-            <button
-              onClick={togglePause}
-              title="Pausar (ESC / P)"
-              className="glass-panel hover:border-veloster-amber/50 rounded-lg p-1.5 text-slate-200 transition"
-            >
-              <Pause className="w-3.5 h-3.5 text-veloster-amber" />
-            </button>
+            {!isMobile && (
+              <button
+                onClick={togglePause}
+                title="Pausar (ESC / P)"
+                className="glass-panel hover:border-veloster-amber/50 rounded-lg p-1.5 text-slate-200 transition"
+              >
+                <Pause className="w-3.5 h-3.5 text-veloster-amber" />
+              </button>
+            )}
             <button
               onClick={restartRace}
               title="Reiniciar Corrida"

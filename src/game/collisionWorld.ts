@@ -7,14 +7,20 @@ export interface ObstacleBox {
   maxZ: number;
 }
 
+export interface DynamicVehicleCollider {
+  x: number;
+  z: number;
+  radius: number;
+}
+
 /**
  * Lightweight, zero-allocation runtime collision registry for open-city racing.
- * Populated from both the active central GLB city (buildings, lamps, tables, chairs, etc.)
- * and the procedural surrounding skyline/poles.
+ * Populated from buildings, poles, and live moving vehicles (traffic + AI rivals).
  */
 class CollisionWorld {
   private glbObstacles: ObstacleBox[] = [];
   private proceduralObstacles: ObstacleBox[] = [];
+  private dynamicVehicles = new Map<string, DynamicVehicleCollider>();
 
   setGlbObstacles(boxes: ObstacleBox[]): void {
     this.glbObstacles = boxes;
@@ -24,9 +30,25 @@ class CollisionWorld {
     this.proceduralObstacles = boxes;
   }
 
+  upsertVehicle(id: string, x: number, z: number, radius = 1.6): void {
+    const existing = this.dynamicVehicles.get(id);
+    if (existing) {
+      existing.x = x;
+      existing.z = z;
+      existing.radius = radius;
+    } else {
+      this.dynamicVehicles.set(id, { x, z, radius });
+    }
+  }
+
+  removeVehicle(id: string): void {
+    this.dynamicVehicles.delete(id);
+  }
+
   clear(): void {
     this.glbObstacles = [];
     this.proceduralObstacles = [];
+    this.dynamicVehicles.clear();
   }
 
   /**
@@ -104,6 +126,25 @@ class CollisionWorld {
               }
             }
           }
+        }
+      }
+
+      // Circle-vs-Circle collision against live moving traffic & AI rival vehicles
+      for (const veh of this.dynamicVehicles.values()) {
+        const dx = px - veh.x;
+        const dz = pz - veh.z;
+        const minDist = radius + veh.radius;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < minDist * minDist) {
+          hit = true;
+          const dist = Math.max(0.01, Math.sqrt(distSq));
+          const nx = dx / dist;
+          const nz = dz / dist;
+          const push = minDist - dist;
+          px += nx * push;
+          pz += nz * push;
+          normalX = nx;
+          normalZ = nz;
         }
       }
     }

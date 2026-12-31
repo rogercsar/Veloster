@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { PEDESTRIAN_MODEL_URL, TRAFFIC_VEHICLE_URLS } from './assetsRegistry';
 import { extractWheelRig, updateWheelRig } from './wheelRig';
+import { collisionWorld } from './collisionWorld';
+import { liveCarImpactRef } from './SmashableProps';
+import { playCarHorn } from './soundEffects';
 import { useGameStore } from '../store/gameStore';
 
 interface LivingCityDetailsProps {
@@ -159,15 +162,21 @@ function MannequinPedestrians({ pedestrians }: { pedestrians: PedestrianAgent[] 
   );
 }
 
-/** Single real 3D passenger traffic car cruising along city avenues */
-function TrafficVehicleInstance({ agent }: { agent: TrafficCarAgent }) {
+/** Single real 3D passenger traffic car that brakes & honks when the player cuts in front! */
+function TrafficVehicleInstance({ agent, id }: { agent: TrafficCarAgent; id: string }) {
   const { scene } = useGLTF(agent.modelUrl);
   const groupRef = useRef<THREE.Group>(null);
   const posRef = useRef(agent.pos);
+  const currentSpeedRef = useRef(agent.speed);
+  const wasBlockedRef = useRef(false);
 
   useEffect(() => {
     posRef.current = agent.pos;
-  }, [agent.pos]);
+    currentSpeedRef.current = agent.speed;
+    return () => {
+      collisionWorld.removeVehicle(id);
+    };
+  }, [agent.pos, agent.speed, id]);
 
   const { cloned, wheelRig } = useMemo(() => {
     const copy = scene.clone(true);
@@ -190,17 +199,52 @@ function TrafficVehicleInstance({ agent }: { agent: TrafficCarAgent }) {
         ? Math.PI / 2
         : -Math.PI / 2;
 
+  const fwdX = Math.sin(rotY);
+  const fwdZ = Math.cos(rotY);
+  const pitchOffset = 0.88 + ((id.charCodeAt(id.length - 1) % 5) * 0.06);
+
   useFrame((_, delta) => {
-    if (useGameStore.getState().isPaused || !groupRef.current) return;
+    const storeState = useGameStore.getState();
+    if (storeState.isPaused || !groupRef.current) return;
     const dt = Math.min(delta, 0.05);
-    posRef.current += agent.dir * agent.speed * dt;
-    if (posRef.current > agent.maxBound) posRef.current = agent.minBound;
-    if (posRef.current < agent.minBound) posRef.current = agent.maxBound;
+    const isRacing = storeState.screen === 'racing';
 
     const cx = agent.axis === 'x' ? posRef.current : agent.laneCoord;
     const cz = agent.axis === 'z' ? posRef.current : agent.laneCoord;
-    groupRef.current.position.set(cx, 0, cz);
-    updateWheelRig(wheelRig, agent.speed, dt, 0);
+
+    // Detect if the player car is ahead in this traffic car's path (only during active racing)
+    const toPlayerX = liveCarImpactRef.x - cx;
+    const toPlayerZ = liveCarImpactRef.z - cz;
+    const forwardDist = toPlayerX * fwdX + toPlayerZ * fwdZ;
+    const lateralDist = Math.abs(-toPlayerX * fwdZ + toPlayerZ * fwdX);
+    const playerInFront = isRacing && forwardDist > 1.5 && forwardDist < 28 && lateralDist < 4.4;
+
+    if (playerInFront) {
+      // Slam the brakes & honk the horn!
+      currentSpeedRef.current = Math.max(0, currentSpeedRef.current - 42 * dt);
+      if (!wasBlockedRef.current) {
+        wasBlockedRef.current = true;
+        playCarHorn(pitchOffset);
+      }
+    } else {
+      wasBlockedRef.current = false;
+      // Smoothly accelerate back to cruising speed
+      currentSpeedRef.current = Math.min(agent.speed, currentSpeedRef.current + 12 * dt);
+    }
+
+    posRef.current += agent.dir * currentSpeedRef.current * dt;
+    if (posRef.current > agent.maxBound) posRef.current = agent.minBound;
+    if (posRef.current < agent.minBound) posRef.current = agent.maxBound;
+
+    const nextX = agent.axis === 'x' ? posRef.current : agent.laneCoord;
+    const nextZ = agent.axis === 'z' ? posRef.current : agent.laneCoord;
+    groupRef.current.position.set(nextX, 0, nextZ);
+
+    // Register solid live vehicle collider so the player collides with traffic instead of phasing through
+    if (isRacing) {
+      collisionWorld.upsertVehicle(id, nextX, nextZ, 1.7);
+    }
+    updateWheelRig(wheelRig, currentSpeedRef.current, dt, 0);
   });
 
   const initX = agent.axis === 'x' ? agent.pos : agent.laneCoord;
@@ -457,7 +501,11 @@ export function LivingCityDetails({ cityId, highQuality = true }: LivingCityDeta
       {/* Real 3D Passenger Traffic Vehicles */}
       <Suspense fallback={null}>
         {data.traffic.map((agent, idx) => (
-          <TrafficVehicleInstance key={`${cityId}-t-${idx}`} agent={agent} />
+          <TrafficVehicleInstance
+            key={`${cityId}-t-${idx}`}
+            id={`${cityId}-t-${idx}`}
+            agent={agent}
+          />
         ))}
       </Suspense>
     </group>
