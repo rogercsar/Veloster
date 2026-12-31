@@ -48,7 +48,15 @@ export function RadioWidget({ compact = false }: RadioWidgetProps) {
             className={`w-2.5 h-2.5 ${state.isPlaying ? 'animate-pulse' : ''}`}
             style={{ color: station.accent }}
           />
-          <span className="truncate">{state.isLoading ? 'Sintonizando...' : station.genre}</span>
+          <span className="truncate">
+            {state.isLoading
+              ? 'Sintonizando...'
+              : state.error
+                ? state.error
+                : state.isPlaying
+                  ? station.genre
+                  : 'Rádio OFF'}
+          </span>
         </div>
         <div className="text-[10px] sm:text-xs font-display font-bold text-white truncate">
           {station.name}

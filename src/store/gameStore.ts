@@ -14,6 +14,8 @@ export type GameMode = 'career' | 'vs-ai' | 'practice' | 'p2p';
 export type CameraMode = 'chase' | 'hood' | 'far';
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
+export type UpcomingTurn = 'left' | 'right' | 'straight' | 'finish' | null;
+
 export interface TelemetryState {
   speedKmh: number;
   rpm: number; // 0 - 1
@@ -26,6 +28,7 @@ export interface TelemetryState {
   offRoute: boolean;
   /** Relative angle in radians from car forward to next checkpoint */
   offRouteArrowAngle: number;
+  upcomingTurn: UpcomingTurn;
   currentCheckpoint: number;
   totalCheckpoints: number;
   distanceToNext: number;
@@ -131,6 +134,7 @@ const INITIAL_TELEMETRY: TelemetryState = {
   heading: 0,
   offRoute: false,
   offRouteArrowAngle: 0,
+  upcomingTurn: null,
   currentCheckpoint: 0,
   totalCheckpoints: 8,
   distanceToNext: 0,

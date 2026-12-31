@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUp,
   Camera,
+  CornerUpLeft,
+  CornerUpRight,
   Flag,
   Mic,
   MicOff,
@@ -85,9 +88,9 @@ export function RaceHud() {
           {isMobile && <Minimap compact />}
         </div>
 
-        {/* Top-Center: Discrete Off-Route Alert */}
+        {/* Top-Center: Off-Route Alert OR Anticipatory Upcoming Turn Callout */}
         <div className="flex flex-col items-center">
-          {telemetry.offRoute && (
+          {telemetry.offRoute ? (
             <div className="glass-panel border-veloster-amber/50 rounded-lg px-3 py-1.5 flex items-center gap-2 shadow-glow animate-pulse">
               <AlertTriangle className="w-3.5 h-3.5 text-veloster-amber shrink-0" />
               <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-veloster-amber">
@@ -100,6 +103,54 @@ export function RaceHud() {
                 <Navigation className="w-3 h-3 text-veloster-amber fill-veloster-amber" />
               </div>
             </div>
+          ) : (
+            telemetry.upcomingTurn && (
+              <div
+                className={`glass-panel rounded-xl px-3 py-1.5 sm:px-4 sm:py-2 flex items-center gap-2.5 border transition ${
+                  telemetry.upcomingTurn === 'finish'
+                    ? 'border-veloster-gold/70 shadow-gold'
+                    : telemetry.distanceToNext < 65
+                      ? 'border-veloster-amber shadow-glow animate-pulse'
+                      : 'border-veloster-amber/50'
+                }`}
+              >
+                <div
+                  className={`w-7 h-7 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                    telemetry.upcomingTurn === 'finish'
+                      ? 'bg-veloster-gold/20 text-veloster-gold'
+                      : 'bg-veloster-amber/20 text-veloster-amber'
+                  }`}
+                >
+                  {telemetry.upcomingTurn === 'left' && (
+                    <CornerUpLeft className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.75]" />
+                  )}
+                  {telemetry.upcomingTurn === 'right' && (
+                    <CornerUpRight className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.75]" />
+                  )}
+                  {telemetry.upcomingTurn === 'straight' && (
+                    <ArrowUp className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.75]" />
+                  )}
+                  {telemetry.upcomingTurn === 'finish' && (
+                    <Flag className="w-4 h-4 sm:w-5 sm:h-5" />
+                  )}
+                </div>
+
+                <div className="leading-tight">
+                  <div className="font-display text-[10px] sm:text-xs font-black uppercase tracking-wider text-white">
+                    {telemetry.upcomingTurn === 'left'
+                      ? 'Vire à Esquerda'
+                      : telemetry.upcomingTurn === 'right'
+                        ? 'Vire à Direita'
+                        : telemetry.upcomingTurn === 'finish'
+                          ? 'Chegada à Frente'
+                          : 'Siga em Frente'}
+                  </div>
+                  <div className="font-mono text-[10px] sm:text-xs font-bold text-veloster-gold tabular-nums">
+                    em {telemetry.distanceToNext} m
+                  </div>
+                </div>
+              </div>
+            )
           )}
         </div>
 

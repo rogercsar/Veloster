@@ -62,15 +62,18 @@ type RadioListener = (state: {
   error: string | null;
 }) => void;
 
+const RADIO_AUDIO_ID = 'veloster-online-radio-audio';
+
 class OnlineRadioController {
   private audio: HTMLAudioElement | null = null;
   private isPlaying = false;
   private isLoading = false;
   private stationIndex = 0;
-  private volume = 0.45;
+  private volume = 0.5;
   private error: string | null = null;
   private listeners = new Set<RadioListener>();
   private unlockCleanup: (() => void) | null = null;
+  private requestSeq = 0;
 
   private clearUnlock(): void {
     if (this.unlockCleanup) {
@@ -80,35 +83,57 @@ class OnlineRadioController {
   }
 
   private ensureAudio(): HTMLAudioElement {
-    if (!this.audio) {
-      this.audio = new Audio();
-      this.audio.preload = 'none';
-      this.audio.volume = this.volume;
-      this.audio.addEventListener('playing', () => {
-        this.isLoading = false;
-        this.isPlaying = true;
-        this.error = null;
-        this.emit();
-      });
-      this.audio.addEventListener('waiting', () => {
-        if (this.isPlaying) {
-          this.isLoading = true;
-          this.emit();
-        }
-      });
-      this.audio.addEventListener('pause', () => {
+    if (this.audio) return this.audio;
+
+    // Stop and remove any previous radio audio elements left over by HMR or fast reloads
+    const stale = document.querySelectorAll<HTMLAudioElement>(`#${RADIO_AUDIO_ID}`);
+    stale.forEach((node) => {
+      node.pause();
+      node.removeAttribute('src');
+      node.load();
+      node.remove();
+    });
+
+    const el = document.createElement('audio');
+    el.id = RADIO_AUDIO_ID;
+    el.preload = 'none';
+    el.setAttribute('playsinline', 'true');
+    el.style.display = 'none';
+    el.volume = this.volume;
+    document.body.appendChild(el);
+
+    el.addEventListener('playing', () => {
+      this.isLoading = false;
+      this.isPlaying = true;
+      this.error = null;
+      this.emit();
+    });
+
+    el.addEventListener('pause', () => {
+      // Only mark paused if we aren't actively loading a newly selected station
+      if (!this.isLoading) {
         this.isPlaying = false;
-        this.isLoading = false;
         this.emit();
-      });
-      this.audio.addEventListener('error', () => {
-        this.isLoading = false;
-        this.isPlaying = false;
-        this.error = 'Indisponível';
-        this.emit();
-      });
-    }
-    return this.audio;
+      }
+    });
+
+    el.addEventListener('error', () => {
+      // Ignore intentional empty-src resets when stopping/switching stations
+      if (!el.getAttribute('src')) return;
+      this.isLoading = false;
+      this.isPlaying = false;
+      this.error = 'Toque p/ tentar';
+      this.emit();
+    });
+
+    this.audio = el;
+    return el;
+  }
+
+  private stopCurrentStream(audio: HTMLAudioElement): void {
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
   }
 
   private emit(): void {
@@ -134,12 +159,18 @@ class OnlineRadioController {
 
   playStation(index: number, autoRetryOnGesture = false): void {
     this.clearUnlock();
-    const safeIdx = ((index % RADIO_STATIONS.length) + RADIO_STATIONS.length) % RADIO_STATIONS.length;
+    const seq = ++this.requestSeq;
+    const safeIdx =
+      ((index % RADIO_STATIONS.length) + RADIO_STATIONS.length) % RADIO_STATIONS.length;
     this.stationIndex = safeIdx;
     this.error = null;
     this.isLoading = true;
+    this.isPlaying = false;
+
     const audio = this.ensureAudio();
-    audio.pause();
+    // Force-close the previous station's HTTP audio stream before tuning the new one
+    this.stopCurrentStream(audio);
+
     audio.src = RADIO_STATIONS[safeIdx].streamUrl;
     audio.volume = this.volume;
     audio.load();
@@ -147,40 +178,49 @@ class OnlineRadioController {
 
     const playPromise = audio.play();
     if (playPromise) {
-      playPromise.catch(() => {
-        this.isLoading = false;
-        this.isPlaying = false;
-        this.emit();
-        if (autoRetryOnGesture) {
-          const onUnlock = (e: Event) => {
-            const target = e.target as HTMLElement | null;
-            // Don't race with explicit clicks on the radio widget itself
-            if (target?.closest('[data-radio-widget]')) {
+      playPromise
+        .then(() => {
+          if (seq !== this.requestSeq) return;
+          this.isPlaying = true;
+          this.isLoading = false;
+          this.emit();
+        })
+        .catch(() => {
+          if (seq !== this.requestSeq) return;
+          this.isLoading = false;
+          this.isPlaying = false;
+          this.emit();
+
+          if (autoRetryOnGesture) {
+            const onUnlock = (e: Event) => {
+              const target = e.target as HTMLElement | null;
+              if (target?.closest('[data-radio-widget]')) {
+                this.clearUnlock();
+                return;
+              }
               this.clearUnlock();
-              return;
-            }
-            this.clearUnlock();
-            if (!this.isPlaying && !this.isLoading) {
-              this.playStation(this.stationIndex, false);
-            }
-          };
-          window.addEventListener('click', onUnlock, true);
-          window.addEventListener('keydown', onUnlock, true);
-          this.unlockCleanup = () => {
-            window.removeEventListener('click', onUnlock, true);
-            window.removeEventListener('keydown', onUnlock, true);
-          };
-        }
-      });
+              if (!this.isPlaying && !this.isLoading) {
+                this.playStation(this.stationIndex, false);
+              }
+            };
+            window.addEventListener('click', onUnlock, true);
+            window.addEventListener('keydown', onUnlock, true);
+            this.unlockCleanup = () => {
+              window.removeEventListener('click', onUnlock, true);
+              window.removeEventListener('keydown', onUnlock, true);
+            };
+          }
+        });
     }
   }
 
   toggle(): void {
     this.clearUnlock();
+    this.requestSeq++;
     if (this.isPlaying || this.isLoading) {
-      this.audio?.pause();
       this.isPlaying = false;
       this.isLoading = false;
+      if (this.audio) this.stopCurrentStream(this.audio);
       this.emit();
     } else {
       this.playStation(this.stationIndex, false);

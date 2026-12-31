@@ -358,6 +358,27 @@ export function PlayerCar({ route, runId, onCheckpointChange }: PlayerCarProps) 
         offRouteArrowAngle = state.heading - targetHeading;
       }
 
+      // Compute upcoming turn direction BEFORE reaching the curve (within 170m)
+      let upcomingTurn: 'left' | 'right' | 'straight' | 'finish' | null = null;
+      if (wp && distToNext <= 170) {
+        const nextWp = route.waypoints[wpIdx + 1];
+        if (!nextWp) {
+          upcomingTurn = 'finish';
+        } else {
+          const v1x = wp.x - prevPoint.x;
+          const v1z = wp.z - prevPoint.z;
+          const v2x = nextWp.x - wp.x;
+          const v2z = nextWp.z - wp.z;
+          const l1 = Math.hypot(v1x, v1z) || 1;
+          const l2 = Math.hypot(v2x, v2z) || 1;
+          // XZ cross product: > 0 means right turn, < 0 means left turn
+          const cross = (v1x / l1) * (v2z / l2) - (v1z / l1) * (v2x / l2);
+          if (cross > 0.25) upcomingTurn = 'right';
+          else if (cross < -0.25) upcomingTurn = 'left';
+          else upcomingTurn = 'straight';
+        }
+      }
+
       const { gear, rpm } = computeGearAndRpm(state.speed, vehicle.stats.topSpeedKmh);
       const liveRank = computePosition(wpIdx, distToNext);
       const isP2P = useGameStore.getState().gameMode === 'p2p';
@@ -389,6 +410,7 @@ export function PlayerCar({ route, runId, onCheckpointChange }: PlayerCarProps) 
         heading: state.heading,
         offRoute: distToSegment > 48 && distToNext > 35,
         offRouteArrowAngle,
+        upcomingTurn,
         currentCheckpoint: wpIdx,
         totalCheckpoints: route.waypoints.length,
         distanceToNext: Math.round(distToNext),

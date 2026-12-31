@@ -51,14 +51,18 @@ export function MainMenu() {
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between px-4 py-3 sm:px-6 sm:py-4 lg:px-10 lg:py-7">
-      {/* AAA Top Bar: Logo (Left) + Sleek Horizontal Nav Pills (Right) */}
-      <div className="flex items-center justify-between gap-3">
-        <img
-          src="./images/veloster-logo.png"
-          alt="Veloster Urban Racing"
-          className="h-12 sm:h-16 lg:h-24 w-auto object-contain -ml-1 drop-shadow-[0_4px_18px_rgba(255,122,24,0.4)]"
-          draggable={false}
-        />
+      {/* AAA Top Bar: Prominent Logo (Left) + Sleek Horizontal Nav Pills (Right) */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="relative -ml-1 -mt-1 sm:-ml-2 sm:-mt-2">
+          {/* Subtle dark contrast glow behind logo so it pops against bright skies */}
+          <div className="pointer-events-none absolute inset-0 -inset-x-4 rounded-full bg-veloster-navy/65 blur-xl" />
+          <img
+            src="./images/veloster-logo.png"
+            alt="Veloster Urban Racing"
+            className="relative h-16 sm:h-24 lg:h-32 short:h-16 w-auto object-contain drop-shadow-[0_6px_26px_rgba(255,122,24,0.65)] brightness-105 contrast-110"
+            draggable={false}
+          />
+        </div>
 
         <nav className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
           {installPrompt && (
