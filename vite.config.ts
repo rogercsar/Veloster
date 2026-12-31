@@ -23,5 +23,5 @@ export default defineConfig({
       },
     },
   },
-  assetsInclude: ['**/*.glb', '**/*.gltf'],
+  assetsInclude: ['**/*.glb', '**/*.gltf', '**/*.hdr'],
 });

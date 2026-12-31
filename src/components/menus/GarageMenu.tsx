@@ -154,7 +154,7 @@ export function GarageMenu() {
           </div>
 
           <button
-            onClick={startRace}
+            onClick={() => startRace()}
             className="w-full rounded-lg bg-gradient-to-r from-veloster-orange to-veloster-amber py-1.5 sm:py-2 px-3 font-display text-[11px] sm:text-xs font-black uppercase tracking-wider text-veloster-navy flex items-center justify-center gap-1.5 shadow-glow hover:brightness-110 active:scale-95 transition"
           >
             <Play className="w-3.5 h-3.5 fill-veloster-navy" />

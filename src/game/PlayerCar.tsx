@@ -14,8 +14,9 @@ import {
   distanceToSegmentXZ,
   type CityRoute,
 } from './routes';
-import { VehicleModel } from './VehicleModel';
+import { VehicleModel, type VehicleMotionRef } from './VehicleModel';
 import { liveCarImpactRef } from './SmashableProps';
+import { aiProgressRef } from './AiRivals';
 import { useGameStore } from '../store/gameStore';
 import { submitRaceResult } from '../lib/supabase';
 
@@ -67,6 +68,7 @@ export function PlayerCar({ route, runId, onCheckpointChange }: PlayerCarProps) 
   const finishedRef = useRef(false);
   const hudTimerRef = useRef(0);
   const smokeSpawnRef = useRef(0);
+  const wheelMotionRef = useRef<VehicleMotionRef>({ speed: 0, steer: 0 });
 
   const smokePoolRef = useRef<SmokeParticle[]>(
     Array.from({ length: MAX_SMOKE }, () => ({
@@ -145,6 +147,10 @@ export function PlayerCar({ route, runId, onCheckpointChange }: PlayerCarProps) 
       carGroupRef.current.position.set(state.x, state.y, state.z);
       carGroupRef.current.rotation.y = state.heading + state.driftSlipAngle;
     }
+
+    // Update 3D wheel spin & steering ref
+    wheelMotionRef.current.speed = state.speed;
+    wheelMotionRef.current.steer = state.steerSmoothed;
 
     // Publish live car kinematics for dynamic smashable tables/chairs/cones
     const fwdX = -Math.sin(state.heading);
@@ -254,13 +260,29 @@ export function PlayerCar({ route, runId, onCheckpointChange }: PlayerCarProps) 
     const speedKmh = Math.abs(state.speed * 3.6);
     if (speedKmh > topSpeedRef.current) topSpeedRef.current = speedKmh;
 
+    // Compute live race position against AI rivals (1 = 1st place)
+    const computePosition = (wpIdx: number, distToNext: number) => {
+      let rank = 1;
+      for (const ai of aiProgressRef.racers) {
+        if (ai.finished) {
+          rank++;
+        } else if (ai.checkpointIdx > wpIdx) {
+          rank++;
+        } else if (ai.checkpointIdx === wpIdx && ai.distanceToNext < distToNext) {
+          rank++;
+        }
+      }
+      return rank;
+    };
+
     if (activeWp && !finishedRef.current && screen === 'racing') {
       const distToWp = Math.hypot(activeWp.x - state.x, activeWp.z - state.z);
       if (distToWp <= activeWp.radius) {
         if (currentIdx >= route.waypoints.length - 1) {
           finishedRef.current = true;
           const finalMs = elapsedMsRef.current;
-          finishRace(finalMs);
+          const finalPos = computePosition(route.waypoints.length, 0);
+          finishRace(finalMs, finalPos);
           void submitRaceResult({
             playerName: settings.playerName,
             cityId: route.cityId,
@@ -299,6 +321,8 @@ export function PlayerCar({ route, runId, onCheckpointChange }: PlayerCarProps) 
       }
 
       const { gear, rpm } = computeGearAndRpm(state.speed, vehicle.stats.topSpeedKmh);
+      const liveRank = computePosition(wpIdx, distToNext);
+      const totalRacers = 1 + aiProgressRef.racers.length;
 
       updateTelemetry({
         speedKmh: Math.round(speedKmh),
@@ -320,6 +344,8 @@ export function PlayerCar({ route, runId, onCheckpointChange }: PlayerCarProps) 
         elapsedMs: finishedRef.current
           ? useGameStore.getState().lastFinishTimeMs ?? elapsedMsRef.current
           : elapsedMsRef.current,
+        racePosition: liveRank,
+        totalRacers,
       });
     }
   });
@@ -329,7 +355,7 @@ export function PlayerCar({ route, runId, onCheckpointChange }: PlayerCarProps) 
       <group ref={carGroupRef}>
         <group ref={chassisRef}>
           <Suspense fallback={null}>
-            <VehicleModel vehicle={vehicle} showUnderglow />
+            <VehicleModel vehicle={vehicle} showUnderglow motionRef={wheelMotionRef} />
           </Suspense>
 
           {/* Twin Nitro Exhaust Flames */}

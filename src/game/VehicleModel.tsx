@@ -1,17 +1,27 @@
 import { useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import type { VehicleAsset } from './assetsRegistry';
+import { extractWheelRig, updateWheelRig } from './wheelRig';
+import { useGameStore } from '../store/gameStore';
+
+export interface VehicleMotionRef {
+  speed: number;
+  steer: number;
+}
 
 interface VehicleModelProps {
   vehicle: VehicleAsset;
   showUnderglow?: boolean;
+  /** Optional live motion ref (m/s & steer -1..+1) to spin & steer the 3D wheels every frame */
+  motionRef?: React.MutableRefObject<VehicleMotionRef>;
 }
 
-export function VehicleModel({ vehicle, showUnderglow = true }: VehicleModelProps) {
+export function VehicleModel({ vehicle, showUnderglow = true, motionRef }: VehicleModelProps) {
   const { scene } = useGLTF(vehicle.url);
 
-  const clonedScene = useMemo(() => {
+  const { clonedScene, wheelRig } = useMemo(() => {
     const clone = scene.clone(true);
     clone.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
@@ -26,8 +36,15 @@ export function VehicleModel({ vehicle, showUnderglow = true }: VehicleModelProp
         }
       }
     });
-    return clone;
+    const rig = extractWheelRig(clone);
+    return { clonedScene: clone, wheelRig: rig };
   }, [scene]);
+
+  useFrame((_, delta) => {
+    if (!motionRef || useGameStore.getState().isPaused) return;
+    const dt = Math.min(delta, 0.05);
+    updateWheelRig(wheelRig, motionRef.current.speed, dt, motionRef.current.steer);
+  });
 
   return (
     <group>

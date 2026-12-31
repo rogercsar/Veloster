@@ -1,7 +1,15 @@
 import { create } from 'zustand';
 import { CITIES_REGISTRY, VEHICLES_REGISTRY } from '../game/assetsRegistry';
 
-export type GameScreen = 'menu' | 'garage' | 'leaderboard' | 'settings' | 'racing' | 'finished';
+export type GameScreen =
+  | 'menu'
+  | 'mode-select'
+  | 'garage'
+  | 'leaderboard'
+  | 'settings'
+  | 'racing'
+  | 'finished';
+export type GameMode = 'career' | 'vs-ai' | 'practice';
 export type CameraMode = 'chase' | 'hood' | 'far';
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
@@ -22,6 +30,8 @@ export interface TelemetryState {
   distanceToNext: number;
   distanceToFinish: number;
   elapsedMs: number;
+  racePosition: number;
+  totalRacers: number;
 }
 
 export interface PlayerSettings {
@@ -34,30 +44,35 @@ export interface PlayerSettings {
 
 interface GameState {
   screen: GameScreen;
+  gameMode: GameMode;
   selectedVehicleId: string;
   selectedCityId: string;
   unlockedVehicleIds: string[];
+  careerCompletedCities: string[];
   cameraMode: CameraMode;
   isPaused: boolean;
   raceRunId: number;
   lastFinishTimeMs: number | null;
+  lastRacePosition: number;
   settings: PlayerSettings;
   telemetry: TelemetryState;
 
   setScreen: (screen: GameScreen) => void;
+  setGameMode: (mode: GameMode) => void;
   selectVehicle: (id: string) => void;
   selectCity: (id: string) => void;
   cycleCameraMode: () => void;
   togglePause: () => void;
   setPaused: (paused: boolean) => void;
-  startRace: () => void;
+  startRace: (mode?: GameMode, cityIdOverride?: string) => void;
   restartRace: () => void;
-  finishRace: (elapsedMs: number) => void;
+  finishRace: (elapsedMs: number, position: number) => void;
   updateSettings: (partial: Partial<PlayerSettings>) => void;
   updateTelemetry: (partial: Partial<TelemetryState>) => void;
 }
 
 const SETTINGS_STORAGE_KEY = 'veloster_settings_v1';
+const CAREER_STORAGE_KEY = 'veloster_career_v1';
 
 function loadSavedSettings(): PlayerSettings {
   const defaults: PlayerSettings = {
@@ -73,6 +88,25 @@ function loadSavedSettings(): PlayerSettings {
     return { ...defaults, ...JSON.parse(raw) };
   } catch {
     return defaults;
+  }
+}
+
+function loadCareerProgress(): string[] {
+  try {
+    const raw = localStorage.getItem(CAREER_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCareerProgress(completed: string[]): void {
+  try {
+    localStorage.setItem(CAREER_STORAGE_KEY, JSON.stringify(completed));
+  } catch {
+    // ignore quota errors
   }
 }
 
@@ -92,21 +126,28 @@ const INITIAL_TELEMETRY: TelemetryState = {
   distanceToNext: 0,
   distanceToFinish: 0,
   elapsedMs: 0,
+  racePosition: 1,
+  totalRacers: 1,
 };
 
 export const useGameStore = create<GameState>((set) => ({
   screen: 'menu',
+  gameMode: 'career',
   selectedVehicleId: VEHICLES_REGISTRY[0].id,
   selectedCityId: CITIES_REGISTRY[0].id,
   unlockedVehicleIds: VEHICLES_REGISTRY.filter((v) => v.unlockedByDefault).map((v) => v.id),
+  careerCompletedCities: loadCareerProgress(),
   cameraMode: 'chase',
   isPaused: false,
   raceRunId: 1,
   lastFinishTimeMs: null,
+  lastRacePosition: 1,
   settings: loadSavedSettings(),
   telemetry: INITIAL_TELEMETRY,
 
   setScreen: (screen) => set({ screen, isPaused: false }),
+
+  setGameMode: (gameMode) => set({ gameMode }),
 
   selectVehicle: (selectedVehicleId) => set({ selectedVehicleId }),
 
@@ -124,29 +165,53 @@ export const useGameStore = create<GameState>((set) => ({
 
   setPaused: (isPaused) => set({ isPaused }),
 
-  startRace: () =>
-    set((state) => ({
-      screen: 'racing',
-      isPaused: false,
-      raceRunId: state.raceRunId + 1,
-      lastFinishTimeMs: null,
-      telemetry: { ...INITIAL_TELEMETRY },
-    })),
+  startRace: (mode, cityIdOverride) =>
+    set((state) => {
+      const activeMode = mode ?? state.gameMode;
+      const totalRacers = activeMode === 'vs-ai' ? 3 : activeMode === 'career' ? 2 : 1;
+      return {
+        screen: 'racing',
+        gameMode: activeMode,
+        selectedCityId: cityIdOverride ?? state.selectedCityId,
+        isPaused: false,
+        raceRunId: state.raceRunId + 1,
+        lastFinishTimeMs: null,
+        lastRacePosition: 1,
+        telemetry: { ...INITIAL_TELEMETRY, racePosition: totalRacers, totalRacers },
+      };
+    }),
 
   restartRace: () =>
-    set((state) => ({
-      screen: 'racing',
-      isPaused: false,
-      raceRunId: state.raceRunId + 1,
-      lastFinishTimeMs: null,
-      telemetry: { ...INITIAL_TELEMETRY },
-    })),
+    set((state) => {
+      const totalRacers = state.gameMode === 'vs-ai' ? 3 : state.gameMode === 'career' ? 2 : 1;
+      return {
+        screen: 'racing',
+        isPaused: false,
+        raceRunId: state.raceRunId + 1,
+        lastFinishTimeMs: null,
+        lastRacePosition: 1,
+        telemetry: { ...INITIAL_TELEMETRY, racePosition: totalRacers, totalRacers },
+      };
+    }),
 
-  finishRace: (elapsedMs) =>
-    set({
-      screen: 'finished',
-      isPaused: false,
-      lastFinishTimeMs: elapsedMs,
+  finishRace: (elapsedMs, position) =>
+    set((state) => {
+      let nextCompleted = state.careerCompletedCities;
+      if (
+        state.gameMode === 'career' &&
+        position === 1 &&
+        !state.careerCompletedCities.includes(state.selectedCityId)
+      ) {
+        nextCompleted = [...state.careerCompletedCities, state.selectedCityId];
+        saveCareerProgress(nextCompleted);
+      }
+      return {
+        screen: 'finished',
+        isPaused: false,
+        lastFinishTimeMs: elapsedMs,
+        lastRacePosition: position,
+        careerCompletedCities: nextCompleted,
+      };
     }),
 
   updateSettings: (partial) =>

@@ -5,10 +5,12 @@ import { getRouteForCity } from './routes';
 import { CityWorld } from './CityWorld';
 import { DirectionalMarkers } from './DirectionalMarkers';
 import { PlayerCar } from './PlayerCar';
+import { AiRivals } from './AiRivals';
 import { useGameStore } from '../store/gameStore';
 
 export function RaceScene() {
   const selectedCityId = useGameStore((s) => s.selectedCityId);
+  const gameMode = useGameStore((s) => s.gameMode);
   const raceRunId = useGameStore((s) => s.raceRunId);
   const graphicsQuality = useGameStore((s) => s.settings.graphicsQuality);
 
@@ -35,6 +37,7 @@ export function RaceScene() {
         currentCheckpoint={currentCheckpoint}
       />
       <PlayerCar route={route} runId={raceRunId} onCheckpointChange={setCurrentCheckpoint} />
+      <AiRivals route={route} runId={raceRunId} mode={gameMode} />
     </Canvas>
   );
 }

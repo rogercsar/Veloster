@@ -1,13 +1,40 @@
-import { Car, ChevronLeft, ChevronRight, MapPin, Play, Settings, Trophy } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Car, ChevronLeft, ChevronRight, Download, MapPin, Play, Settings, Trophy } from 'lucide-react';
 import { CITIES_REGISTRY, getCityById, getVehicleById } from '../../game/assetsRegistry';
 import { useGameStore } from '../../store/gameStore';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 export function MainMenu() {
   const selectedVehicleId = useGameStore((s) => s.selectedVehicleId);
   const selectedCityId = useGameStore((s) => s.selectedCityId);
   const selectCity = useGameStore((s) => s.selectCity);
-  const startRace = useGameStore((s) => s.startRace);
   const setScreen = useGameStore((s) => s.setScreen);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') setInstallPrompt(null);
+  };
 
   const vehicle = getVehicleById(selectedVehicleId);
   const city = getCityById(selectedCityId);
@@ -33,6 +60,18 @@ export function MainMenu() {
         />
 
         <nav className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+          {installPrompt && (
+            <button
+              onClick={handleInstallPwa}
+              className="glass-panel border-veloster-amber/60 hover:bg-veloster-amber/20 rounded-xl px-3 py-2 sm:px-3.5 sm:py-2.5 flex items-center gap-1.5 text-veloster-amber transition active:scale-95"
+            >
+              <Download className="w-4 h-4" />
+              <span className="font-display text-[11px] sm:text-xs font-bold uppercase tracking-wider">
+                Instalar
+              </span>
+            </button>
+          )}
+
           <button
             onClick={() => setScreen('garage')}
             className="glass-panel hover:border-veloster-amber/60 rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 flex items-center gap-1.5 sm:gap-2 text-slate-100 transition active:scale-95"
@@ -113,9 +152,9 @@ export function MainMenu() {
           </div>
         </div>
 
-        {/* Bottom-Right: Iconic AAA Racing PLAY Button */}
+        {/* Bottom-Right: Iconic AAA Racing PLAY Button -> Opens Mode Selection */}
         <button
-          onClick={startRace}
+          onClick={() => setScreen('mode-select')}
           className="pointer-events-auto group racing-skew rounded-xl bg-gradient-to-r from-veloster-orange via-veloster-amber to-veloster-gold px-7 py-3 sm:px-10 sm:py-4 shadow-glow transition hover:scale-[1.03] active:scale-[0.97]"
         >
           <div className="racing-unskew flex items-center gap-2.5">

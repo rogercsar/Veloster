@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, Environment, OrbitControls, Sparkles } from '@react-three/drei';
+import { ContactShadows, OrbitControls, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
 import { getCityById, getVehicleById } from './assetsRegistry';
 import { VehicleModel } from './VehicleModel';
@@ -119,7 +119,6 @@ export function ShowroomScene() {
         color="#ff7a18"
       />
 
-      <Environment preset="night" />
       <ResponsiveShowroomCamera isGarage={isGarage} />
       <ShowroomTurntable isGarage={isGarage} />
 

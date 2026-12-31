@@ -1,9 +1,94 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { Stars } from '@react-three/drei';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { Environment } from '@react-three/drei';
 import * as THREE from 'three';
 import type { CityAsset } from './assetsRegistry';
 import { collisionWorld, type ObstacleBox } from './collisionWorld';
 import { SmashableProps } from './SmashableProps';
+import { LivingCityDetails } from './LivingCityDetails';
+import { CityLandmarks } from './CityLandmarks';
+
+/** Generates a tailored glowing skyscraper facade/window texture per city */
+const cachedWindowTextures = new Map<string, THREE.CanvasTexture>();
+function getBuildingWindowTexture(cityId: string): THREE.CanvasTexture {
+  const existing = cachedWindowTextures.get(cityId);
+  if (existing) return existing;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#070b14';
+  ctx.fillRect(0, 0, 256, 512);
+
+  let seed = cityId.split('').reduce((a, c) => a + c.charCodeAt(0) * 19, 1091);
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  if (cityId === 'miami-beach-deco-drive') {
+    // Art Deco horizontal pastel & neon ribbon bands
+    for (let row = 12; row < 500; row += 28) {
+      ctx.fillStyle = row % 56 === 12 ? '#f472b6' : '#2dd4bf';
+      ctx.fillRect(8, row, 240, 6);
+      ctx.fillStyle = '#fef3c7';
+      for (let col = 16; col < 240; col += 32) {
+        if (rand() > 0.25) ctx.fillRect(col, row + 10, 20, 12);
+      }
+    }
+  } else if (cityId === 'las-vegas-desert-strip') {
+    // Gilded casino vertical light columns + warm gold/magenta suites
+    for (let col = 10; col < 246; col += 24) {
+      ctx.fillStyle = col % 48 === 10 ? '#facc15' : '#ec4899';
+      ctx.fillRect(col, 0, 3, 512);
+      for (let row = 10; row < 502; row += 18) {
+        if (rand() > 0.3) {
+          ctx.fillStyle = rand() > 0.5 ? '#fde047' : '#fb923c';
+          ctx.fillRect(col + 6, row, 14, 10);
+        }
+      }
+    }
+  } else if (cityId === 'chicago-loop') {
+    // Classic warm architectural grid with broad steel mullions
+    for (let row = 10; row < 502; row += 22) {
+      for (let col = 10; col < 246; col += 26) {
+        if (rand() > 0.3) {
+          ctx.fillStyle = rand() > 0.6 ? '#fde68a' : '#f59e0b';
+          ctx.fillRect(col, row, 18, 12);
+        }
+      }
+    }
+  } else if (cityId === 'seattle-waterfront') {
+    // Cool Pacific Northwest glass curtain wall (cyan / ice blue)
+    for (let row = 6; row < 506; row += 14) {
+      for (let col = 6; col < 250; col += 14) {
+        if (rand() > 0.32) {
+          ctx.fillStyle = rand() > 0.55 ? '#38bdf8' : '#99f6e4';
+          ctx.fillRect(col, row, 10, 8);
+        }
+      }
+    }
+  } else {
+    // New York / LA: dense modern glass skyscraper grid
+    for (let row = 8; row < 504; row += 16) {
+      for (let col = 8; col < 248; col += 16) {
+        const r = rand();
+        if (r > 0.35) {
+          ctx.fillStyle =
+            r > 0.85 ? '#38bdf8' : r > 0.65 ? '#fde68a' : r > 0.5 ? '#fb923c' : '#cbd5e1';
+          ctx.fillRect(col, row, 10, 9);
+        }
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 4);
+  cachedWindowTextures.set(cityId, tex);
+  return tex;
+}
 
 interface CityWorldProps {
   city: CityAsset;
@@ -138,6 +223,7 @@ export function CityWorld({
 }: CityWorldProps) {
   const theme = CITY_THEMES[city.id] ?? CITY_THEMES['new-york-neon-crossroads'];
   const isSunset = city.skyPreset === 'sunset';
+  const windowTexture = useMemo(() => getBuildingWindowTexture(city.id), [city.id]);
 
   const buildingRef = useRef<THREE.InstancedMesh>(null);
   const neonCrownRef = useRef<THREE.InstancedMesh>(null);
@@ -398,24 +484,17 @@ export function CityWorld({
   return (
     <group>
       <color attach="background" args={[city.fogColor]} />
-      <fogExp2 attach="fog" args={[city.fogColor, isSunset ? 0.0016 : 0.0019]} />
+      <fogExp2 attach="fog" args={[city.fogColor, isSunset ? 0.0012 : 0.0014]} />
 
-      {/* Sky Stars */}
-      <Stars
-        radius={460}
-        depth={80}
-        count={highQuality ? 2200 : 900}
-        factor={4}
-        saturation={0.25}
-        fade
-        speed={0.35}
-      />
-
-      {/* Horizon Glow Sun / Moon */}
-      <mesh position={[0, 52, -780]}>
-        <sphereGeometry args={[isSunset ? 105 : 52, 24, 24]} />
-        <meshBasicMaterial color={theme.sunOrMoonColor} transparent opacity={0.25} />
-      </mesh>
+      {/* Photorealistic Local HDRI Skybox & Reflections from public/skys/ */}
+      <Suspense fallback={null}>
+        <Environment
+          files={city.skyHdr}
+          background
+          backgroundBlurriness={0.04}
+          environmentIntensity={isSunset ? 1.1 : 0.85}
+        />
+      </Suspense>
 
       {/* City Atmospheric Lighting */}
       <ambientLight intensity={city.ambientIntensity} color={isSunset ? '#ffd8b5' : '#93c5fd'} />
@@ -477,7 +556,7 @@ export function CityWorld({
         <meshBasicMaterial color={theme.dashColor} transparent opacity={0.85} />
       </instancedMesh>
 
-      {/* Instanced Custom City Buildings */}
+      {/* Instanced Custom City Buildings with Lit Skyscraper Windows */}
       <instancedMesh
         ref={buildingRef}
         args={[undefined, undefined, layout.buildings.length]}
@@ -485,7 +564,13 @@ export function CityWorld({
         receiveShadow
       >
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial roughness={0.68} metalness={0.32} />
+        <meshStandardMaterial
+          roughness={0.55}
+          metalness={0.4}
+          emissive="#ffffff"
+          emissiveMap={windowTexture}
+          emissiveIntensity={isSunset ? 0.65 : 0.95}
+        />
       </instancedMesh>
 
       {/* Glowing Neon Rooftop Crowns */}
@@ -538,60 +623,11 @@ export function CityWorld({
         </mesh>
       )}
 
-      {/* Chicago Elevated "El" Steel Viaduct Spanning Central Avenue */}
-      {theme.hasElevatedRail && (
-        <group>
-          {[-40, -180, -340].map((zPos) => (
-            <group key={zPos} position={[0, 0, zPos]}>
-              <mesh position={[0, 9.5, 0]}>
-                <boxGeometry args={[62, 1.8, 7.5]} />
-                <meshStandardMaterial color="#334155" metalness={0.75} roughness={0.35} />
-              </mesh>
-              <mesh position={[0, 10.6, 0]}>
-                <boxGeometry args={[62, 0.3, 8]} />
-                <meshBasicMaterial color="#fbbf24" />
-              </mesh>
-            </group>
-          ))}
-        </group>
-      )}
+      {/* Custom Signature Landmarks per City (NY LED Screens, Vegas Casinos/Pyramid, Miami Deco, Chicago El Train, LA Sign, Seattle Wheel) */}
+      <CityLandmarks cityId={city.id} />
 
-      {/* Las Vegas Iconic Illuminated Pyramid Landmark */}
-      {theme.hasVegasPyramid && (
-        <group position={[110, 0, -340]}>
-          <mesh position={[0, 45, 0]} rotation={[0, Math.PI / 4, 0]}>
-            <coneGeometry args={[72, 90, 4]} />
-            <meshStandardMaterial color="#11111c" metalness={0.85} roughness={0.15} />
-          </mesh>
-          {/* Sky Beam */}
-          <mesh position={[0, 190, 0]}>
-            <cylinderGeometry args={[1.6, 4.5, 220, 12, 1, true]} />
-            <meshBasicMaterial color="#facc15" transparent opacity={0.28} depthWrite={false} />
-          </mesh>
-        </group>
-      )}
-
-      {/* Seattle Iconic Needle Tower Landmark */}
-      {theme.hasSpaceNeedle && (
-        <group position={[-110, 0, -360]}>
-          <mesh position={[0, 75, 0]}>
-            <cylinderGeometry args={[3.5, 11, 150, 12]} />
-            <meshStandardMaterial color="#cbd5e1" metalness={0.6} roughness={0.3} />
-          </mesh>
-          <mesh position={[0, 148, 0]}>
-            <cylinderGeometry args={[26, 18, 8, 24]} />
-            <meshStandardMaterial color="#e2e8f0" metalness={0.7} roughness={0.2} />
-          </mesh>
-          <mesh position={[0, 152, 0]}>
-            <torusGeometry args={[24, 0.8, 8, 32]} />
-            <meshBasicMaterial color="#38bdf8" />
-          </mesh>
-          <mesh position={[0, 175, 0]}>
-            <cylinderGeometry args={[0.4, 1.5, 45, 8]} />
-            <meshStandardMaterial color="#f8fafc" />
-          </mesh>
-        </group>
-      )}
+      {/* Living City Details: Pedestrians, Ambient Traffic, Crosswalks, Traffic Lights & Glow Pools */}
+      <LivingCityDetails cityId={city.id} highQuality={highQuality} />
 
       {/* Dynamic Smashable Tables, Chairs & Cones (fly and roll on collision!) */}
       {!previewOnly && <SmashableProps cityId={city.id} runId={runId} />}

@@ -35,12 +35,28 @@ export interface CityAsset {
   rotation: [number, number, number];
   position: [number, number, number];
   skyPreset: 'night' | 'sunset';
+  /** Relative path to local HDRI skybox in public/skys/ */
+  skyHdr: string;
   fogColor: string;
   ambientIntensity: number;
   dimensions: [number, number, number];
 }
 
 export const VEHICLES_REGISTRY: VehicleAsset[] = [
+  {
+    id: 'american-v8-supercar',
+    name: 'American V8 Supercar',
+    category: 'Hyper V8',
+    file: 'american-v8-supercar.glb',
+    url: './models/veiculos/american-v8-supercar.glb',
+    scale: 1.0,
+    rotation: [0, Math.PI, 0],
+    yOffset: 0,
+    accentColor: '#f59e0b',
+    unlockedByDefault: true,
+    stats: { topSpeedKmh: 330, acceleration: 96, handling: 91, nitroPower: 97 },
+    dimensions: [2.11, 1.728, 4.87],
+  },
   {
     id: 'gt-endurance-car',
     name: 'GT Endurance',
@@ -180,6 +196,7 @@ export const CITIES_REGISTRY: CityAsset[] = [
     rotation: [0, 0, 0],
     position: [0, -1.8, 0],
     skyPreset: 'night',
+    skyHdr: './skys/full-moon-night.hdr',
     fogColor: '#071024',
     ambientIntensity: 0.55,
     dimensions: [200.7, 128.3, 220.7],
@@ -194,6 +211,7 @@ export const CITIES_REGISTRY: CityAsset[] = [
     rotation: [0, 0, 0],
     position: [0, -3.2, 0],
     skyPreset: 'sunset',
+    skyHdr: './skys/pink-dawn.hdr',
     fogColor: '#1b1630',
     ambientIntensity: 0.72,
     dimensions: [320.039, 51.06, 240.004],
@@ -208,6 +226,7 @@ export const CITIES_REGISTRY: CityAsset[] = [
     rotation: [0, 0, 0],
     position: [0, -8.2, 0],
     skyPreset: 'night',
+    skyHdr: './skys/blue-hour.hdr',
     fogColor: '#091326',
     ambientIntensity: 0.58,
     dimensions: [240.004, 155.75, 270.6],
@@ -222,6 +241,7 @@ export const CITIES_REGISTRY: CityAsset[] = [
     rotation: [0, 0, 0],
     position: [0, -3.2, 0],
     skyPreset: 'sunset',
+    skyHdr: './skys/golden-sunset.hdr',
     fogColor: '#1f172a',
     ambientIntensity: 0.75,
     dimensions: [360.35, 63.75, 300.004],
@@ -236,6 +256,7 @@ export const CITIES_REGISTRY: CityAsset[] = [
     rotation: [0, 0, 0],
     position: [0, -3.2, 0],
     skyPreset: 'night',
+    skyHdr: './skys/milky-way-night.hdr',
     fogColor: '#110d24',
     ambientIntensity: 0.62,
     dimensions: [360.004, 156.45, 300.004],
@@ -250,6 +271,7 @@ export const CITIES_REGISTRY: CityAsset[] = [
     rotation: [0, 0, 0],
     position: [0, -5.2, 0],
     skyPreset: 'night',
+    skyHdr: './skys/grey-overcast.hdr',
     fogColor: '#081726',
     ambientIntensity: 0.6,
     dimensions: [320.9, 95.75, 280.452],
@@ -264,7 +286,18 @@ export function getCityById(id: string): CityAsset {
   return CITIES_REGISTRY.find((c) => c.id === id) ?? CITIES_REGISTRY[0];
 }
 
-/** Preload default vehicle for snappy startup (cities are 100% procedural) */
+export const PEDESTRIAN_MODEL_URL = './models/personagens/studio-mannequin.glb';
+
+export const TRAFFIC_VEHICLE_URLS: string[] = [
+  './models/passeio/classic-taxi.glb',
+  './models/passeio/kei-tall-wagon.glb',
+  './models/passeio/seventies-hatchback.glb',
+  './models/passeio/seventies-pickup-truck.glb',
+];
+
+/** Preload default vehicle and pedestrian model for snappy startup */
 export function preloadDefaultAssets(): void {
   useGLTF.preload(VEHICLES_REGISTRY[0].url);
+  useGLTF.preload(PEDESTRIAN_MODEL_URL);
+  TRAFFIC_VEHICLE_URLS.forEach((url) => useGLTF.preload(url));
 }

@@ -16,6 +16,7 @@ export function formatRaceTime(ms: number): string {
 
 export function RaceHud() {
   const telemetry = useGameStore((s) => s.telemetry);
+  const gameMode = useGameStore((s) => s.gameMode);
   const cameraMode = useGameStore((s) => s.cameraMode);
   const cycleCameraMode = useGameStore((s) => s.cycleCameraMode);
   const restartRace = useGameStore((s) => s.restartRace);
@@ -47,6 +48,19 @@ export function RaceHud() {
                   : `${telemetry.distanceToFinish}m`}
               </span>
             </div>
+
+            {gameMode === 'practice' ? (
+              <div className="glass-panel rounded-lg px-2 py-1 text-[10px] sm:text-xs font-display font-bold uppercase text-sky-400">
+                Treino
+              </div>
+            ) : (
+              <div className="glass-panel rounded-lg px-2.5 py-1 font-display text-xs sm:text-sm font-black text-veloster-amber tabular-nums">
+                {telemetry.racePosition}º
+                <span className="text-slate-400 text-[10px] font-semibold">
+                  /{telemetry.totalRacers}
+                </span>
+              </div>
+            )}
           </div>
 
           {isMobile && <Minimap compact />}

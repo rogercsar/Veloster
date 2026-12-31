@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { preloadDefaultAssets } from './game/assetsRegistry';
 import { RaceScene } from './game/RaceScene';
 import { ShowroomScene } from './game/ShowroomScene';
@@ -9,13 +9,20 @@ import { LeaderboardMenu } from './components/menus/LeaderboardMenu';
 import { SettingsMenu } from './components/menus/SettingsMenu';
 import { PostRaceModal } from './components/menus/PostRaceModal';
 import { PauseModal } from './components/menus/PauseModal';
+import { LoadingScreen } from './components/menus/LoadingScreen';
+import { ModeSelectModal } from './components/menus/ModeSelectModal';
 import { useGameStore } from './store/gameStore';
 
 export function App() {
   const screen = useGameStore((s) => s.screen);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
 
   useEffect(() => {
     preloadDefaultAssets();
+  }, []);
+
+  const handleLoadingComplete = useCallback(() => {
+    setIsInitialLoading(false);
   }, []);
 
   const isRacingView = screen === 'racing' || screen === 'finished';
@@ -30,8 +37,12 @@ export function App() {
       {/* Subtle Vignette for Urban Racing Contrast */}
       <div className="pointer-events-none fixed inset-0 z-10 bg-gradient-to-t from-veloster-navy/70 via-transparent to-veloster-navy/45" />
 
+      {/* Initial Splash / Loading Screen */}
+      {isInitialLoading && <LoadingScreen onComplete={handleLoadingComplete} />}
+
       {/* UI / HUD Layer */}
-      {screen === 'menu' && <MainMenu />}
+      {!isInitialLoading && screen === 'menu' && <MainMenu />}
+      {!isInitialLoading && screen === 'mode-select' && <ModeSelectModal />}
       {screen === 'garage' && <GarageMenu />}
       {screen === 'leaderboard' && <LeaderboardMenu />}
       {screen === 'settings' && <SettingsMenu />}
