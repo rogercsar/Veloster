@@ -79,33 +79,29 @@ export function MainMenu() {
 
           <button
             onClick={() => setScreen('garage')}
-            className="glass-panel hover:border-veloster-amber/60 rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 flex items-center gap-1.5 sm:gap-2 text-slate-100 transition active:scale-95"
+            aria-label="Garagem"
+            title="Garagem"
+            className="glass-panel hover:border-veloster-amber/60 rounded-xl p-2 sm:p-2.5 flex items-center justify-center text-slate-100 transition active:scale-95"
           >
-            <Car className="w-4 h-4 text-veloster-amber" />
-            <span className="font-display text-[11px] sm:text-xs font-bold uppercase tracking-wider">
-              Garagem
-            </span>
+            <Car className="w-4 h-4 sm:w-5 sm:h-5 text-veloster-amber" />
           </button>
 
           <button
             onClick={() => setScreen('leaderboard')}
-            className="glass-panel hover:border-veloster-gold/60 rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 flex items-center gap-1.5 sm:gap-2 text-slate-100 transition active:scale-95"
+            aria-label="Ranking"
+            title="Ranking"
+            className="glass-panel hover:border-veloster-gold/60 rounded-xl p-2 sm:p-2.5 flex items-center justify-center text-slate-100 transition active:scale-95"
           >
-            <Trophy className="w-4 h-4 text-veloster-gold" />
-            <span className="font-display text-[11px] sm:text-xs font-bold uppercase tracking-wider hidden sm:inline">
-              Ranking
-            </span>
+            <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-veloster-gold" />
           </button>
 
           <button
             onClick={() => setScreen('settings')}
             aria-label="Configurações"
-            className="glass-panel hover:border-white/30 rounded-xl p-2 sm:px-3.5 sm:py-2.5 flex items-center gap-1.5 text-slate-200 transition active:scale-95"
+            title="Configurações"
+            className="glass-panel hover:border-white/30 rounded-xl p-2 sm:p-2.5 flex items-center justify-center text-slate-200 transition active:scale-95"
           >
-            <Settings className="w-4 h-4 text-slate-300" />
-            <span className="font-display text-xs font-bold uppercase tracking-wider hidden lg:inline">
-              Config
-            </span>
+            <Settings className="w-4 h-4 sm:w-5 sm:h-5 text-slate-300" />
           </button>
         </nav>
       </div>
