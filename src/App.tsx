@@ -1,0 +1,54 @@
+import { useEffect } from 'react';
+import { preloadDefaultAssets } from './game/assetsRegistry';
+import { RaceScene } from './game/RaceScene';
+import { ShowroomScene } from './game/ShowroomScene';
+import { RaceHud } from './components/hud/RaceHud';
+import { MainMenu } from './components/menus/MainMenu';
+import { GarageMenu } from './components/menus/GarageMenu';
+import { LeaderboardMenu } from './components/menus/LeaderboardMenu';
+import { SettingsMenu } from './components/menus/SettingsMenu';
+import { PostRaceModal } from './components/menus/PostRaceModal';
+import { PauseModal } from './components/menus/PauseModal';
+import { useGameStore } from './store/gameStore';
+
+export function App() {
+  const screen = useGameStore((s) => s.screen);
+
+  useEffect(() => {
+    preloadDefaultAssets();
+  }, []);
+
+  const isRacingView = screen === 'racing' || screen === 'finished';
+
+  return (
+    <main className="relative w-screen h-screen overflow-hidden bg-veloster-navy">
+      {/* 3D Canvas Layer */}
+      <div className="absolute inset-0 z-0">
+        {isRacingView ? <RaceScene /> : <ShowroomScene />}
+      </div>
+
+      {/* Subtle Vignette for Urban Racing Contrast */}
+      <div className="pointer-events-none fixed inset-0 z-10 bg-gradient-to-t from-veloster-navy/70 via-transparent to-veloster-navy/45" />
+
+      {/* UI / HUD Layer */}
+      {screen === 'menu' && <MainMenu />}
+      {screen === 'garage' && <GarageMenu />}
+      {screen === 'leaderboard' && <LeaderboardMenu />}
+      {screen === 'settings' && <SettingsMenu />}
+      {screen === 'racing' && (
+        <>
+          <RaceHud />
+          <PauseModal />
+        </>
+      )}
+      {screen === 'finished' && (
+        <>
+          <RaceHud />
+          <PostRaceModal />
+        </>
+      )}
+    </main>
+  );
+}
+
+export default App;
