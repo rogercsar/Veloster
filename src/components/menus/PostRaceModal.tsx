@@ -1,7 +1,7 @@
 import { ArrowRight, Car, Flag, RotateCcw, Trophy } from 'lucide-react';
 import { CITIES_REGISTRY, getCityById, getVehicleById } from '../../game/assetsRegistry';
 import { useGameStore } from '../../store/gameStore';
-import { formatRaceTime } from '../hud/RaceHud';
+import { formatRaceTime } from '../../lib/formatters';
 
 export function PostRaceModal() {
   const lastFinishTimeMs = useGameStore((s) => s.lastFinishTimeMs);

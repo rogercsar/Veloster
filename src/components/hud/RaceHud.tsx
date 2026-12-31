@@ -16,20 +16,11 @@ import {
 } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { p2pManager, type P2PUiState } from '../../lib/p2pMultiplayer';
+import { formatRaceTime, useIsMobileDevice } from '../../lib/formatters';
 import { Speedometer } from './Speedometer';
 import { Minimap } from './Minimap';
-import { MobileControls, useIsMobileDevice } from './MobileControls';
+import { MobileControls } from './MobileControls';
 import { RadioWidget } from './RadioWidget';
-
-export function formatRaceTime(ms: number): string {
-  const totalSec = Math.max(0, ms / 1000);
-  const mins = Math.floor(totalSec / 60);
-  const secs = Math.floor(totalSec % 60);
-  const hundredths = Math.floor((ms % 1000) / 10);
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(
-    hundredths
-  ).padStart(2, '0')}`;
-}
 
 export function RaceHud() {
   const telemetry = useGameStore((s) => s.telemetry);

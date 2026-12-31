@@ -1,33 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { resetTouchControls, touchControlState } from '../../game/controls';
+import { useIsMobileDevice } from '../../lib/formatters';
 import { useGameStore } from '../../store/gameStore';
 
 /**
- * Automatically detects mobile / touch devices (pointer: coarse, touch points, mobile UA, or short landscape).
- */
-export function useIsMobileDevice(): boolean {
-  const [isMobile, setIsMobile] = useState(false);
-
-  useEffect(() => {
-    const check = () => {
-      const coarse = window.matchMedia('(pointer: coarse)').matches;
-      const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-      const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-      const shortLandscape = window.innerHeight <= 520 && window.innerWidth <= 1024;
-      setIsMobile(coarse || mobileUa || shortLandscape || (hasTouch && window.innerWidth < 1024));
-    };
-    check();
-    window.addEventListener('resize', check);
-    return () => window.removeEventListener('resize', check);
-  }, []);
-
-  return isMobile;
-}
-
-/**
- * Mobile / Touch Controls (auto-shown on mobile/touch devices):
- * - Left: Virtual Analog Stick (continuous -1..+1 steering)
- * - Right: PS2-style Diamond Action Pads (× Acelerar, □ Freio/Ré, ○ Nitro/Drift, △ Pause)
+ * Mobile / Touch Controls using native Multi-Touch (Touch.identifier) + Mouse fallback:
+ * - Left: Virtual Analog Stick (continuous -1..+1 steering, guaranteed instant release)
+ * - Right: PS2-style Diamond Action Pads (× Acelerar, □ Freio/Ré, ○ Drift, △ Pause)
  */
 export function MobileControls() {
   const visible = useIsMobileDevice();
@@ -35,7 +14,8 @@ export function MobileControls() {
   const togglePause = useGameStore((s) => s.togglePause);
 
   const stickBaseRef = useRef<HTMLDivElement>(null);
-  const stickPointerIdRef = useRef<number | null>(null);
+  const activeTouchIdRef = useRef<number | null>(null);
+  const mouseDraggingRef = useRef(false);
   const [knobPos, setKnobPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [stickActive, setStickActive] = useState(false);
 
@@ -45,15 +25,19 @@ export function MobileControls() {
     drift: false,
   });
 
-  useEffect(() => {
-    return () => resetTouchControls();
+  const maxRadius = 42;
+
+  const releaseStick = useCallback(() => {
+    activeTouchIdRef.current = null;
+    mouseDraggingRef.current = false;
+    setStickActive(false);
+    setKnobPos({ x: 0, y: 0 });
+    touchControlState.steerAxis = 0;
+    touchControlState.left = false;
+    touchControlState.right = false;
   }, []);
 
-  if (!visible) return null;
-
-  const maxRadius = 44;
-
-  const updateStickFromClient = (clientX: number, clientY: number) => {
+  const updateStickFromClient = useCallback((clientX: number, clientY: number) => {
     const el = stickBaseRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -67,73 +51,150 @@ export function MobileControls() {
       dy = (dy / dist) * maxRadius;
     }
     setKnobPos({ x: dx, y: dy });
+    // Negative dx (left) => positive steerAxis (+1 = left), with 12% deadzone
     const normX = -(dx / maxRadius);
-    touchControlState.steerAxis = Math.abs(normX) < 0.08 ? 0 : normX;
+    const deadzone = 0.12;
+    if (Math.abs(normX) < deadzone) {
+      touchControlState.steerAxis = 0;
+    } else {
+      const scaled = (Math.abs(normX) - deadzone) / (1 - deadzone);
+      // Slight cubic curve for ultra-precise micro-steering near center
+      touchControlState.steerAxis = Math.sign(normX) * (scaled * 0.65 + scaled * scaled * 0.35);
+    }
+  }, []);
+
+  // Reset all touch inputs when paused
+  useEffect(() => {
+    if (isPaused) {
+      resetTouchControls();
+      releaseStick();
+      setPressed({ accel: false, brake: false, drift: false });
+    }
+  }, [isPaused, releaseStick]);
+
+  // Global mouse & touch-end safety net so steering NEVER sticks
+  useEffect(() => {
+    const onMouseMove = (e: MouseEvent) => {
+      if (!mouseDraggingRef.current) return;
+      updateStickFromClient(e.clientX, e.clientY);
+    };
+    const onMouseUp = () => {
+      if (mouseDraggingRef.current) releaseStick();
+    };
+    const onGlobalTouchEnd = (e: TouchEvent) => {
+      if (activeTouchIdRef.current === null) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === activeTouchIdRef.current) {
+          releaseStick();
+          return;
+        }
+      }
+      if (e.touches.length === 0) releaseStick();
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        resetTouchControls();
+        releaseStick();
+        setPressed({ accel: false, brake: false, drift: false });
+      }
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('touchend', onGlobalTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onGlobalTouchEnd, { passive: true });
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('touchend', onGlobalTouchEnd);
+      window.removeEventListener('touchcancel', onGlobalTouchEnd);
+      document.removeEventListener('visibilitychange', onVisibility);
+      resetTouchControls();
+    };
+  }, [releaseStick, updateStickFromClient]);
+
+  if (!visible) return null;
+
+  const onStickTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+    activeTouchIdRef.current = touch.identifier;
+    setStickActive(true);
+    updateStickFromClient(touch.clientX, touch.clientY);
   };
 
-  const onStickDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (stickPointerIdRef.current !== null) return;
-    stickPointerIdRef.current = e.pointerId;
-    e.currentTarget.setPointerCapture(e.pointerId);
+  const onStickTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (activeTouchIdRef.current === null) return;
+    for (let i = 0; i < e.touches.length; i++) {
+      const t = e.touches[i];
+      if (t.identifier === activeTouchIdRef.current) {
+        updateStickFromClient(t.clientX, t.clientY);
+        return;
+      }
+    }
+  };
+
+  const onStickMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    mouseDraggingRef.current = true;
     setStickActive(true);
     updateStickFromClient(e.clientX, e.clientY);
-  };
-
-  const onStickMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (stickPointerIdRef.current !== e.pointerId) return;
-    updateStickFromClient(e.clientX, e.clientY);
-  };
-
-  const onStickUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (stickPointerIdRef.current !== e.pointerId) return;
-    stickPointerIdRef.current = null;
-    setStickActive(false);
-    setKnobPos({ x: 0, y: 0 });
-    touchControlState.steerAxis = 0;
   };
 
   const bindPad = (
     key: 'accel' | 'brake' | 'drift',
     controlField: 'forward' | 'backward' | 'drift'
-  ) => ({
-    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      e.currentTarget.setPointerCapture(e.pointerId);
+  ) => {
+    const press = () => {
       touchControlState[controlField] = true;
       setPressed((p) => ({ ...p, [key]: true }));
-    },
-    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
-      e.preventDefault();
+    };
+    const release = () => {
       touchControlState[controlField] = false;
       setPressed((p) => ({ ...p, [key]: false }));
-    },
-    onPointerCancel: () => {
-      touchControlState[controlField] = false;
-      setPressed((p) => ({ ...p, [key]: false }));
-    },
-  });
+    };
+    return {
+      onTouchStart: (e: React.TouchEvent<HTMLButtonElement>) => {
+        e.preventDefault();
+        press();
+      },
+      onTouchEnd: (e: React.TouchEvent<HTMLButtonElement>) => {
+        e.preventDefault();
+        release();
+      },
+      onTouchCancel: release,
+      onMouseDown: (e: React.MouseEvent<HTMLButtonElement>) => {
+        e.preventDefault();
+        press();
+      },
+      onMouseUp: release,
+      onMouseLeave: release,
+    };
+  };
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-2.5 short:bottom-2 z-30 flex items-end justify-between px-4 sm:px-6 select-none">
-      {/* LEFT: Virtual Analog Stick */}
+      {/* LEFT: Virtual Analog Stick (Native Multi-Touch + Mouse) */}
       <div
         ref={stickBaseRef}
-        onPointerDown={onStickDown}
-        onPointerMove={onStickMove}
-        onPointerUp={onStickUp}
-        onPointerCancel={onStickUp}
+        onTouchStart={onStickTouchStart}
+        onTouchMove={onStickTouchMove}
+        onTouchEnd={releaseStick}
+        onTouchCancel={releaseStick}
+        onMouseDown={onStickMouseDown}
         className={`pointer-events-auto relative w-28 h-28 short:w-24 short:h-24 rounded-full touch-none flex items-center justify-center border-2 transition ${
           stickActive
             ? 'bg-veloster-navy/80 border-veloster-amber/80 shadow-glow'
             : 'bg-veloster-navy/60 border-white/15 backdrop-blur-md'
         }`}
       >
-        <div className="absolute inset-4 rounded-full border border-white/10" />
-        <span className="absolute left-2 text-[10px] font-bold text-slate-500">◀</span>
-        <span className="absolute right-2 text-[10px] font-bold text-slate-500">▶</span>
+        <div className="absolute inset-4 rounded-full border border-white/10 pointer-events-none" />
+        <span className="absolute left-2 text-[10px] font-bold text-slate-500 pointer-events-none">◀</span>
+        <span className="absolute right-2 text-[10px] font-bold text-slate-500 pointer-events-none">▶</span>
 
         <div
-          className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-slate-700 to-slate-950 border-2 border-veloster-amber shadow-lg flex items-center justify-center"
+          className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-slate-700 to-slate-950 border-2 border-veloster-amber shadow-lg flex items-center justify-center pointer-events-none"
           style={{
             transform: `translate(${knobPos.x}px, ${knobPos.y}px)`,
           }}
@@ -147,9 +208,10 @@ export function MobileControls() {
         {/* TOP: △ PAUSE / RESUME */}
         <button
           type="button"
-          onPointerDown={(e) => {
+          onClick={(e) => {
             e.preventDefault();
             resetTouchControls();
+            releaseStick();
             togglePause();
           }}
           aria-label={isPaused ? 'Retomar corrida' : 'Pausar corrida'}

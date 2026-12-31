@@ -111,13 +111,19 @@ export function useVehicleControls(callbacks?: {
       resetTouchControls();
     };
 
+    const onVisibility = () => {
+      if (document.hidden) onBlur();
+    };
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibility);
       resetTouchControls();
     };
   }, []);

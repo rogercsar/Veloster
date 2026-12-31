@@ -6,7 +6,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { PEDESTRIAN_MODEL_URL, TRAFFIC_VEHICLE_URLS } from './assetsRegistry';
 import { extractWheelRig, updateWheelRig } from './wheelRig';
 import { collisionWorld } from './collisionWorld';
-import { liveCarImpactRef } from './SmashableProps';
+import { liveCarImpactRef } from './runtimeRefs';
 import { playCarHorn } from './soundEffects';
 import { useGameStore } from '../store/gameStore';
 

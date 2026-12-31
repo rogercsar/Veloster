@@ -115,25 +115,32 @@ export function stepArcadePhysics(
     state.speed -= (state.speed - maxSpeed) * Math.min(1, 2.5 * clampedDt);
   }
 
-  // Smooth steering input (supports both digital keyboard and continuous analog touch stick)
+  // Smooth steering input (fast snap-back to straight when released)
   const rawSteer =
     Math.abs(input.steerAxis) > 0.001
       ? input.steerAxis
       : (input.left ? 1 : 0) - (input.right ? 1 : 0);
-  state.steerSmoothed += (rawSteer - state.steerSmoothed) * Math.min(1, 11 * clampedDt);
+  const steerLerp = Math.abs(rawSteer) < 0.02 ? 18 : 9.5;
+  state.steerSmoothed += (rawSteer - state.steerSmoothed) * Math.min(1, steerLerp * clampedDt);
+  if (Math.abs(rawSteer) < 0.02 && Math.abs(state.steerSmoothed) < 0.015) {
+    state.steerSmoothed = 0;
+  }
 
   // Drift activation (Space + moving fast + turning)
   const absSpeed = Math.abs(state.speed);
-  const canDrift = input.drift && state.speed > 14 && Math.abs(state.steerSmoothed) > 0.12;
+  const canDrift = input.drift && state.speed > 14 && Math.abs(state.steerSmoothed) > 0.15;
   state.isDrifting = canDrift;
 
   if (absSpeed > 0.4) {
-    const speedSteerCurve = Math.min(1, absSpeed / 12) * Math.max(0.42, 1 - absSpeed / 135);
-    const driftTurnBoost = canDrift ? 1.48 : 1.0;
+    // Progressive high-speed stability so the car never whips into uncontrolled circles
+    const lowSpeedRamp = Math.min(1, absSpeed / 14);
+    const highSpeedStability = Math.max(0.28, 1 - absSpeed / 95);
+    const speedSteerCurve = lowSpeedRamp * highSpeedStability;
+    const driftTurnBoost = canDrift ? 1.32 : 1.0;
     const reverseSign = state.speed >= 0 ? 1 : -1;
     const yawRate =
       state.steerSmoothed *
-      2.15 *
+      1.45 *
       handlingFactor *
       steeringSensitivity *
       speedSteerCurve *
@@ -143,19 +150,18 @@ export function stepArcadePhysics(
     state.heading += yawRate * clampedDt;
 
     if (canDrift) {
-      // Gentle speed scrub during deep drift + controlled outward slide
-      state.speed *= 1 - 0.16 * clampedDt;
-      const targetSlip = -state.steerSmoothed * 0.34;
+      state.speed *= 1 - 0.14 * clampedDt;
+      const targetSlip = -state.steerSmoothed * 0.24;
       state.driftSlipAngle += (targetSlip - state.driftSlipAngle) * Math.min(1, 6.5 * clampedDt);
       state.lateralSpeed +=
-        (state.steerSmoothed * state.speed * 0.24 - state.lateralSpeed) * Math.min(1, 5 * clampedDt);
+        (state.steerSmoothed * state.speed * 0.18 - state.lateralSpeed) * Math.min(1, 5 * clampedDt);
     } else {
-      state.driftSlipAngle += (0 - state.driftSlipAngle) * Math.min(1, 8.5 * clampedDt);
-      state.lateralSpeed += (0 - state.lateralSpeed) * Math.min(1, 9.5 * clampedDt);
+      state.driftSlipAngle += (0 - state.driftSlipAngle) * Math.min(1, 10 * clampedDt);
+      state.lateralSpeed += (0 - state.lateralSpeed) * Math.min(1, 12 * clampedDt);
     }
   } else {
-    state.driftSlipAngle *= 0.85;
-    state.lateralSpeed *= 0.85;
+    state.driftSlipAngle *= 0.8;
+    state.lateralSpeed *= 0.8;
   }
 
   // Integrate XZ world position (heading = 0 -> forward is -Z, right is +X)

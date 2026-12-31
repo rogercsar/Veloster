@@ -5,19 +5,8 @@ import { VEHICLES_REGISTRY, type VehicleAsset } from './assetsRegistry';
 import type { CityRoute } from './routes';
 import { VehicleModel, type VehicleMotionRef } from './VehicleModel';
 import { collisionWorld } from './collisionWorld';
+import { aiProgressRef } from './runtimeRefs';
 import { useGameStore, type GameMode } from '../store/gameStore';
-
-export interface AiRacerProgress {
-  id: string;
-  checkpointIdx: number;
-  distanceToNext: number;
-  finished: boolean;
-}
-
-/** Shared live AI progress array read by PlayerCar to compute live race rank (1st/2nd/3rd) */
-export const aiProgressRef: { racers: AiRacerProgress[] } = {
-  racers: [],
-};
 
 interface AiRivalState {
   id: string;

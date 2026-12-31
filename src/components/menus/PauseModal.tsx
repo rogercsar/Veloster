@@ -1,7 +1,7 @@
 import { Camera, Car, Home, Pause, Play, RotateCcw } from 'lucide-react';
 import { getCityById, getVehicleById } from '../../game/assetsRegistry';
 import { useGameStore } from '../../store/gameStore';
-import { formatRaceTime } from '../hud/RaceHud';
+import { formatRaceTime } from '../../lib/formatters';
 import { RadioWidget } from '../hud/RadioWidget';
 
 export function PauseModal() {

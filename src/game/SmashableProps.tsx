@@ -1,24 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { liveCarImpactRef } from './runtimeRefs';
 import { useGameStore } from '../store/gameStore';
-
-export interface CarImpactSource {
-  x: number;
-  z: number;
-  vx: number;
-  vz: number;
-  speed: number;
-}
-
-/** Shared live car motion ref read by SmashableProps every frame at 0 React overhead */
-export const liveCarImpactRef: CarImpactSource = {
-  x: 0,
-  z: 220,
-  vx: 0,
-  vz: 0,
-  speed: 0,
-};
 
 type PropKind = 'table' | 'chair' | 'cone';
 

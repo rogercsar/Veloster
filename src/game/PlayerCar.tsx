@@ -15,8 +15,7 @@ import {
   type CityRoute,
 } from './routes';
 import { VehicleModel, type VehicleMotionRef } from './VehicleModel';
-import { liveCarImpactRef } from './SmashableProps';
-import { aiProgressRef } from './AiRivals';
+import { aiProgressRef, liveCarImpactRef } from './runtimeRefs';
 import { playNitroSnarl, raceAudioEngine } from './soundEffects';
 import { p2pManager, remotePlayerRef } from '../lib/p2pMultiplayer';
 import { useGameStore } from '../store/gameStore';

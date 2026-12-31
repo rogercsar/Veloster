@@ -46,7 +46,7 @@ export function App() {
   const isRacingView = screen === 'racing' || screen === 'finished';
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-veloster-navy">
+    <main className="fixed inset-0 w-full h-full overflow-hidden bg-veloster-navy">
       {/* 3D Canvas Layer */}
       <div className="absolute inset-0 z-0">
         {isRacingView ? <RaceScene /> : <ShowroomScene />}
