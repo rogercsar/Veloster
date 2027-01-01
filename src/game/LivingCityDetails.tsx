@@ -7,7 +7,7 @@ import { PEDESTRIAN_MODEL_URL, TRAFFIC_VEHICLE_URLS } from './assetsRegistry';
 import { extractWheelRig, updateWheelRig } from './wheelRig';
 import { collisionWorld } from './collisionWorld';
 import { liveCarImpactRef, trafficSignalRef } from './runtimeRefs';
-import { playCarHorn } from './soundEffects';
+import { playCarHorn, playCollisionSound, playPedestrianScream } from './soundEffects';
 import { useGameStore } from '../store/gameStore';
 
 interface LivingCityDetailsProps {
@@ -23,6 +23,8 @@ interface PedestrianAgent {
   speed: number;
   phase: number;
   shirtColor: string;
+  /** True for pedestrians who actively cross the street at crosswalks */
+  isCrosser?: boolean;
 }
 
 interface TrafficCarAgent {
@@ -36,20 +38,31 @@ interface TrafficCarAgent {
   modelUrl: string;
 }
 
+type PedAiState = 'walk' | 'flee' | 'jump' | 'hide' | 'ragdoll';
+
+interface MannequinClips {
+  walk: THREE.AnimationClip | null;
+  run: THREE.AnimationClip | null;
+  jump: THREE.AnimationClip | null;
+  wave: THREE.AnimationClip | null;
+  idle: THREE.AnimationClip | null;
+}
+
 /**
- * Single animated skeletal pedestrian using studio-mannequin.glb's embedded 'Walk' or 'Wave' clip.
+ * Interactive skeletal pedestrian using studio-mannequin.glb's real animations (Walk, Run, Jump, Wave, Idle):
+ * - Strolls sidewalks or crosses streets at crosswalks
+ * - Detects approaching player car: screams, jumps in panic, sprints off the street, and ducks behind cover
+ * - Real impact physics: falls on low-speed hits or launches flying/tumbling on high-speed impacts!
  */
 function AnimatedMannequin({
   agent,
   sourceScene,
-  walkClip,
-  waveClip,
+  clips,
   isSpectator,
 }: {
   agent: PedestrianAgent;
   sourceScene: THREE.Object3D;
-  walkClip: THREE.AnimationClip | null;
-  waveClip: THREE.AnimationClip | null;
+  clips: MannequinClips;
   isSpectator: boolean;
 }) {
   const groupRef = useRef<THREE.Group>(null);
@@ -76,52 +89,259 @@ function AnimatedMannequin({
 
   const mixer = useMemo(() => new THREE.AnimationMixer(cloned), [cloned]);
 
+  const actionsRef = useRef<{
+    walk?: THREE.AnimationAction;
+    run?: THREE.AnimationAction;
+    jump?: THREE.AnimationAction;
+    wave?: THREE.AnimationAction;
+    idle?: THREE.AnimationAction;
+    current?: THREE.AnimationAction;
+  }>({});
+
+  const aiRef = useRef({
+    state: 'walk' as PedAiState,
+    x: agent.baseX,
+    y: 0.12,
+    z: agent.baseZ,
+    rotY: 0,
+    rotX: 0,
+    rotZ: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    vrx: 0,
+    vry: 0,
+    vrz: 0,
+    stateTimer: 0,
+    screamCooldown: 0,
+    coverX: agent.baseX < 0 ? -23.5 : 23.5,
+    coverZ: agent.baseZ,
+    walkT: agent.phase,
+    pitch: 0.85 + (agent.phase % 1) * 0.5,
+  });
+
+  const switchAction = (target: THREE.AnimationAction | undefined, timeScale = 1.0) => {
+    if (!target || actionsRef.current.current === target) return;
+    actionsRef.current.current?.fadeOut(0.15);
+    target.reset().setEffectiveTimeScale(timeScale).fadeIn(0.15).play();
+    actionsRef.current.current = target;
+  };
+
   useEffect(() => {
-    const clip = isSpectator && waveClip ? waveClip : walkClip;
-    if (clip) {
-      const action = mixer.clipAction(clip);
-      action.timeScale = isSpectator ? 0.95 : 0.85 + (agent.speed - 1.2) * 0.35;
-      action.play();
-      // Stagger start phase so pedestrians don't walk in lockstep
-      mixer.setTime((agent.phase * 1.3) % Math.max(0.1, clip.duration));
+    const acts = actionsRef.current;
+    if (clips.walk) acts.walk = mixer.clipAction(clips.walk);
+    if (clips.run) acts.run = mixer.clipAction(clips.run);
+    if (clips.jump) acts.jump = mixer.clipAction(clips.jump);
+    if (clips.wave) acts.wave = mixer.clipAction(clips.wave);
+    if (clips.idle) acts.idle = mixer.clipAction(clips.idle);
+
+    const startAct = isSpectator && acts.wave ? acts.wave : acts.walk ?? acts.idle;
+    if (startAct) {
+      startAct.timeScale = isSpectator ? 0.95 : 0.9 + (agent.speed - 1.2) * 0.3;
+      startAct.play();
+      acts.current = startAct;
+      mixer.setTime((agent.phase * 1.3) % Math.max(0.1, startAct.getClip().duration));
     }
+
     return () => {
       mixer.stopAllAction();
       mixer.uncacheRoot(cloned);
     };
-  }, [mixer, cloned, walkClip, waveClip, isSpectator, agent.phase, agent.speed]);
+  }, [mixer, cloned, clips, isSpectator, agent.phase, agent.speed]);
 
-  useFrame(({ clock }, delta) => {
-    if (useGameStore.getState().isPaused) return;
+  useFrame((_, delta) => {
+    const storeState = useGameStore.getState();
+    if (storeState.isPaused) return;
     const dt = Math.min(delta, 0.05);
-    mixer.update(dt);
+    const isRacing = storeState.screen === 'racing';
+    const ai = aiRef.current;
+    const acts = actionsRef.current;
 
-    if (!groupRef.current) return;
-    if (isSpectator) {
-      // Spectators wave near the starting line facing the street
-      groupRef.current.position.set(agent.baseX, 0.12, agent.baseZ);
-      groupRef.current.rotation.y = agent.baseX < 0 ? Math.PI / 2 : -Math.PI / 2;
-      return;
+    mixer.update(dt);
+    if (ai.screamCooldown > 0) ai.screamCooldown -= dt;
+
+    const car = liveCarImpactRef;
+    const dxToPed = ai.x - car.x;
+    const dzToPed = ai.z - car.z;
+    const distToCar = Math.hypot(dxToPed, dzToPed);
+    const carSpeed = Math.abs(car.speed);
+
+    // 1. Check direct vehicle-vs-pedestrian collision during racing!
+    if (isRacing && ai.state !== 'ragdoll' && distToCar < 1.95 && carSpeed > 2.5) {
+      ai.state = 'ragdoll';
+      ai.stateTimer = carSpeed >= 14 ? 4.2 : 3.0;
+      const nx = dxToPed / Math.max(0.05, distToCar);
+      const nz = dzToPed / Math.max(0.05, distToCar);
+
+      playPedestrianScream(ai.pitch);
+      playCollisionSound(Math.min(0.85, carSpeed / 30));
+
+      if (carSpeed >= 14) {
+        // High-speed impact: launch pedestrian flying & tumbling through the air!
+        ai.vx = car.vx * 0.85 + nx * (7 + carSpeed * 0.35);
+        ai.vz = car.vz * 0.85 + nz * (7 + carSpeed * 0.35);
+        ai.vy = Math.min(15, 5.5 + carSpeed * 0.25);
+        ai.vrx = (nx > 0 ? 1 : -1) * 9;
+        ai.vry = 6;
+        ai.vrz = (nz > 0 ? -1 : 1) * 8;
+      } else {
+        // Low-speed hit: knock down & slide backward on the asphalt
+        ai.vx = car.vx * 0.55 + nx * 4.2;
+        ai.vz = car.vz * 0.55 + nz * 4.2;
+        ai.vy = 2.2;
+        ai.vrx = -4.5;
+        ai.vry = 0;
+        ai.vrz = 0;
+      }
+      switchAction(acts.jump ?? acts.idle, 0.5);
     }
 
-    const t = clock.getElapsedTime();
-    const angle = t * agent.speed * 0.14 + agent.phase;
-    const walkOffset = Math.sin(angle) * agent.range;
-    const dirSign = Math.cos(angle) >= 0 ? 1 : -1;
+    // 2. State Machine Execution
+    if (ai.state === 'ragdoll') {
+      ai.stateTimer -= dt;
+      ai.vy -= 26 * dt;
+      ai.x += ai.vx * dt;
+      ai.y += ai.vy * dt;
+      ai.z += ai.vz * dt;
+      ai.rotX += ai.vrx * dt;
+      ai.rotY += ai.vry * dt;
+      ai.rotZ += ai.vrz * dt;
 
-    const px = agent.axis === 'x' ? agent.baseX + walkOffset : agent.baseX;
-    const pz = agent.axis === 'z' ? agent.baseZ + walkOffset : agent.baseZ;
-    const rotY =
-      agent.axis === 'z'
-        ? dirSign > 0
-          ? 0
-          : Math.PI
-        : dirSign > 0
-          ? Math.PI / 2
-          : -Math.PI / 2;
+      if (ai.y <= 0.22) {
+        ai.y = 0.22;
+        if (Math.abs(ai.vy) > 2.4) {
+          ai.vy = -ai.vy * 0.38;
+          ai.vx *= 0.7;
+          ai.vz *= 0.7;
+        } else {
+          ai.vy = 0;
+          const drag = Math.max(0, 1 - 4.5 * dt);
+          ai.vx *= drag;
+          ai.vz *= drag;
+          ai.vrx *= drag;
+          ai.vry *= drag;
+          ai.vrz *= drag;
+          // Settle flat on ground
+          ai.rotX += (-Math.PI / 2 - ai.rotX) * Math.min(1, 6 * dt);
+        }
+      }
 
-    groupRef.current.position.set(px, 0.12, pz);
-    groupRef.current.rotation.y = rotY;
+      if (ai.stateTimer <= 0) {
+        // Stand back up & flee to nearest sidewalk cover!
+        ai.state = 'flee';
+        ai.y = 0.12;
+        ai.rotX = 0;
+        ai.rotZ = 0;
+        ai.coverX = ai.x < 0 ? -23.5 : 23.5;
+        ai.coverZ = ai.z;
+        switchAction(acts.run ?? acts.walk, 1.3);
+      }
+    } else {
+      // Check if player car is heading dangerously toward this pedestrian
+      let carApproaching = false;
+      if (isRacing && distToCar < 26 && carSpeed > 4.5) {
+        const approachDot = (car.vx * dxToPed + car.vz * dzToPed) / (carSpeed * Math.max(0.1, distToCar));
+        carApproaching = approachDot > 0.42 || distToCar < 9;
+      }
+
+      if (carApproaching && ai.state === 'walk') {
+        if (ai.screamCooldown <= 0) {
+          playPedestrianScream(ai.pitch);
+          ai.screamCooldown = 3.2;
+        }
+        if (distToCar < 11 && carSpeed > 14) {
+          // Sudden close call: panic jump first, then run!
+          ai.state = 'jump';
+          ai.stateTimer = 0.55;
+          ai.vy = 5.4;
+          switchAction(acts.jump ?? acts.run, 1.25);
+        } else {
+          // Sprint laterally off the road to hide behind nearby cover (pole / building / bus stop)
+          ai.state = 'flee';
+          ai.coverX = ai.x < 0 ? -23.2 : 23.2;
+          ai.coverZ = ai.z + (dzToPed >= 0 ? 4 : -4);
+          switchAction(acts.run ?? acts.walk, 1.35);
+        }
+      }
+
+      if (ai.state === 'jump') {
+        ai.stateTimer -= dt;
+        ai.vy -= 20 * dt;
+        ai.y = Math.max(0.12, ai.y + ai.vy * dt);
+        // Hop sideways away from car
+        const sideSign = ai.x < car.x ? -1 : 1;
+        ai.x += sideSign * 3.8 * dt;
+        if (ai.stateTimer <= 0 && ai.y <= 0.13) {
+          ai.y = 0.12;
+          ai.state = 'flee';
+          ai.coverX = ai.x < 0 ? -23.2 : 23.2;
+          ai.coverZ = ai.z;
+          switchAction(acts.run ?? acts.walk, 1.35);
+        }
+      } else if (ai.state === 'flee') {
+        // Sprint fast to cover spot off the road
+        const cdx = ai.coverX - ai.x;
+        const cdz = ai.coverZ - ai.z;
+        const cdist = Math.hypot(cdx, cdz);
+        if (cdist > 1.2) {
+          const runSpeed = 7.4;
+          ai.x += (cdx / cdist) * runSpeed * dt;
+          ai.z += (cdz / cdist) * runSpeed * dt;
+          ai.rotY = Math.atan2(cdx, cdz);
+        } else {
+          // Reached cover: duck down & hide behind nearby building/lamp until car passes!
+          ai.state = 'hide';
+          ai.stateTimer = 2.4;
+          switchAction(acts.idle ?? acts.walk, 0.8);
+        }
+      } else if (ai.state === 'hide') {
+        ai.stateTimer -= dt;
+        // Face the passing car while crouched behind cover
+        ai.rotY = Math.atan2(car.x - ai.x, car.z - ai.z);
+        if (ai.stateTimer <= 0 && distToCar > 26) {
+          ai.state = 'walk';
+          switchAction(isSpectator ? acts.wave ?? acts.idle : acts.walk, 1.0);
+        }
+      } else {
+        // Normal strolling / street crossing / spectator cheering
+        ai.y = 0.12;
+        if (isSpectator) {
+          ai.x = agent.baseX;
+          ai.z = agent.baseZ;
+          ai.rotY = agent.baseX < 0 ? Math.PI / 2 : -Math.PI / 2;
+        } else if (agent.isCrosser) {
+          // Crosswalk pedestrian walking across the road from x = -19 to +19!
+          ai.walkT += dt * agent.speed * 0.22;
+          const crossOffset = Math.sin(ai.walkT) * 19.5;
+          const dirSign = Math.cos(ai.walkT) >= 0 ? 1 : -1;
+          ai.x = crossOffset;
+          ai.z = agent.baseZ;
+          ai.rotY = dirSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+        } else {
+          ai.walkT += dt * agent.speed * 0.14;
+          const walkOffset = Math.sin(ai.walkT) * agent.range;
+          const dirSign = Math.cos(ai.walkT) >= 0 ? 1 : -1;
+          ai.x = agent.axis === 'x' ? agent.baseX + walkOffset : agent.baseX;
+          ai.z = agent.axis === 'z' ? agent.baseZ + walkOffset : agent.baseZ;
+          ai.rotY =
+            agent.axis === 'z'
+              ? dirSign > 0
+                ? 0
+                : Math.PI
+              : dirSign > 0
+                ? Math.PI / 2
+                : -Math.PI / 2;
+        }
+      }
+    }
+
+    if (groupRef.current) {
+      groupRef.current.position.set(ai.x, ai.y, ai.z);
+      groupRef.current.rotation.set(ai.rotX, ai.rotY, ai.rotZ);
+      // Crouch/duck visually when hiding behind cover!
+      const targetScaleY = ai.state === 'hide' ? 0.66 : 1.0;
+      groupRef.current.scale.y += (targetScaleY - groupRef.current.scale.y) * Math.min(1, 10 * dt);
+    }
   });
 
   return (
@@ -132,20 +352,24 @@ function AnimatedMannequin({
 }
 
 /**
- * Renders animated skeletal pedestrians along sidewalks using studio-mannequin.glb's real animations.
+ * Renders interactive animated pedestrians (sidewalk walkers, crosswalk crossers & spectators).
  */
 function MannequinPedestrians({ pedestrians }: { pedestrians: PedestrianAgent[] }) {
   const { scene, animations } = useGLTF(PEDESTRIAN_MODEL_URL);
 
-  const { walkClip, waveClip } = useMemo(() => {
-    const walk = animations.find((a) => a.name.toLowerCase().includes('walk')) ?? animations[0] ?? null;
-    const wave = animations.find((a) => a.name.toLowerCase().includes('wave')) ?? walk;
-    return { walkClip: walk, waveClip: wave };
+  const clips = useMemo<MannequinClips>(() => {
+    const find = (k: string) => animations.find((a) => a.name.toLowerCase().includes(k)) ?? null;
+    return {
+      walk: find('walk') ?? animations[0] ?? null,
+      run: find('run') ?? find('walk'),
+      jump: find('jump') ?? find('run'),
+      wave: find('wave') ?? find('idle'),
+      idle: find('idle') ?? find('walk'),
+    };
   }, [animations]);
 
-  // Keep skeletal pedestrian count GPU-friendly (4 on low/mobile, 8 on high)
   const activeList = useMemo(
-    () => pedestrians.slice(0, useGameStore.getState().settings.graphicsQuality === 'high' ? 8 : 4),
+    () => pedestrians.slice(0, useGameStore.getState().settings.graphicsQuality === 'high' ? 9 : 5),
     [pedestrians]
   );
 
@@ -156,9 +380,8 @@ function MannequinPedestrians({ pedestrians }: { pedestrians: PedestrianAgent[] 
           key={idx}
           agent={agent}
           sourceScene={scene}
-          walkClip={walkClip}
-          waveClip={waveClip}
-          isSpectator={idx < 2}
+          clips={clips}
+          isSpectator={idx === 0}
         />
       ))}
     </group>
@@ -335,33 +558,57 @@ export function LivingCityDetails({ cityId, highQuality = true }: LivingCityDeta
       '#f87171',
     ];
 
-    // 1. Walking Pedestrians along sidewalks (first 2 cheer near the start line!)
+    // 1. Interactive Pedestrians: 1 waving spectator + 2 active crosswalk crossers + sidewalk strollers!
     const pedestrians: PedestrianAgent[] = [
       {
         baseX: -18.8,
-        baseZ: 205,
+        baseZ: 196,
         axis: 'z',
         range: 0,
         speed: 1.2,
         phase: 0.4,
         shirtColor: '#ff7a18',
       },
+      // Crosswalk crosser #1 at Times/Main intersection (z = 17)
       {
-        baseX: 18.8,
-        baseZ: 198,
-        axis: 'z',
-        range: 0,
-        speed: 1.2,
-        phase: 1.8,
+        baseX: 0,
+        baseZ: 17,
+        axis: 'x',
+        range: 19,
+        speed: 1.35,
+        phase: 0.2,
         shirtColor: '#38bdf8',
+        isCrosser: true,
+      },
+      // Crosswalk crosser #2 mid-avenue (z = 115)
+      {
+        baseX: 0,
+        baseZ: 115,
+        axis: 'x',
+        range: 19,
+        speed: 1.45,
+        phase: 2.1,
+        shirtColor: '#facc15',
+        isCrosser: true,
+      },
+      // Crosswalk crosser #3 at northern intersection (z = -243)
+      {
+        baseX: 0,
+        baseZ: -243,
+        axis: 'x',
+        range: 19,
+        speed: 1.3,
+        phase: 1.1,
+        shirtColor: '#f472b6',
+        isCrosser: true,
       },
     ];
-    const pedCount = highQuality ? 8 : 4;
-    for (let i = 2; i < pedCount; i++) {
+    const pedCount = highQuality ? 9 : 5;
+    for (let i = pedestrians.length; i < pedCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       pedestrians.push({
         baseX: side * (18.6 + rand() * 1.8),
-        baseZ: -260 + ((i - 2) / Math.max(1, pedCount - 2)) * 440,
+        baseZ: -220 + ((i - 3) / Math.max(1, pedCount - 3)) * 380,
         axis: 'z',
         range: 16 + rand() * 20,
         speed: 1.25 + rand() * 0.7,

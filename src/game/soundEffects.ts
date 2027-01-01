@@ -5,6 +5,7 @@ let lastHornTime = 0;
 let lastClickTime = 0;
 let lastSnarlTime = 0;
 let lastCrashTime = 0;
+let lastScreamTime = 0;
 let startupPlayed = false;
 
 function getAudioContext(): AudioContext | null {
@@ -191,6 +192,42 @@ export function playFinishFanfare(): void {
     osc.start(now + i * 0.07);
     osc.stop(now + i * 0.07 + 0.6);
   });
+}
+
+/** Plays a short expressive arcade panic shout/scream when a pedestrian dodges or gets hit */
+export function playPedestrianScream(pitchOffset = 1.0): void {
+  if (!useGameStore.getState().settings.soundEnabled) return;
+  const nowMs = performance.now();
+  if (nowMs - lastScreamTime < 650) return;
+  lastScreamTime = nowMs;
+
+  const ctx = getAudioContext();
+  if (!ctx || ctx.state !== 'running') return;
+
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const formant = ctx.createBiquadFilter();
+  const gain = ctx.createGain();
+
+  osc.type = 'sawtooth';
+  const base = 440 * Math.max(0.75, Math.min(1.45, pitchOffset));
+  osc.frequency.setValueAtTime(base, now);
+  osc.frequency.exponentialRampToValueAtTime(base * 1.48, now + 0.11);
+  osc.frequency.exponentialRampToValueAtTime(base * 0.85, now + 0.34);
+
+  formant.type = 'bandpass';
+  formant.frequency.setValueAtTime(1150 * pitchOffset, now);
+  formant.Q.setValueAtTime(3.2, now);
+
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.exponentialRampToValueAtTime(0.16, now + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+
+  osc.connect(formant);
+  formant.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.38);
 }
 
 /** Plays the real car_horn.wav sample when a traffic driver brakes for the player */
