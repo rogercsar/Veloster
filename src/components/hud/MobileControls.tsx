@@ -17,6 +17,7 @@ export function MobileControls() {
   const stickBaseRef = useRef<HTMLDivElement>(null);
   const activeTouchIdRef = useRef<number | null>(null);
   const mouseDraggingRef = useRef(false);
+  const lastTouchTimeRef = useRef<number>(0);
   const lastAccelTapRef = useRef<number>(0);
   const [knobPos, setKnobPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [stickActive, setStickActive] = useState(false);
@@ -168,21 +169,28 @@ export function MobileControls() {
       setPressed((p) => ({ ...p, [key]: false }));
     };
     return {
-      onTouchStart: (e: React.TouchEvent<HTMLButtonElement>) => {
-        e.preventDefault();
+      onTouchStart: () => {
+        lastTouchTimeRef.current = performance.now();
         press();
       },
-      onTouchEnd: (e: React.TouchEvent<HTMLButtonElement>) => {
-        e.preventDefault();
+      onTouchEnd: () => {
+        lastTouchTimeRef.current = performance.now();
         release();
       },
       onTouchCancel: release,
       onMouseDown: (e: React.MouseEvent<HTMLButtonElement>) => {
+        if (performance.now() - lastTouchTimeRef.current < 500) return;
         e.preventDefault();
         press();
       },
-      onMouseUp: release,
-      onMouseLeave: release,
+      onMouseUp: () => {
+        if (performance.now() - lastTouchTimeRef.current < 500) return;
+        release();
+      },
+      onMouseLeave: () => {
+        if (performance.now() - lastTouchTimeRef.current < 500) return;
+        release();
+      },
     };
   };
 

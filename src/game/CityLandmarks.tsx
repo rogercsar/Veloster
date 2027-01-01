@@ -427,25 +427,25 @@ function LosAngelesLandmarks() {
 
   return (
     <group>
-      {/* Distant Sunset Hillside + Giant Hollywood-Style VELOSTER Sign */}
-      <group position={[0, 0, -640]}>
-        <mesh position={[0, 26, 0]}>
-          <coneGeometry args={[220, 68, 7]} />
+      {/* Distant Sunset Hillside + Giant Hollywood-Style VELOSTER Sign (clear of z = -480 North Blvd) */}
+      <group position={[0, 0, -760]}>
+        <mesh position={[0, 34, 0]}>
+          <coneGeometry args={[180, 82, 7]} />
           <meshStandardMaterial color="#272030" roughness={0.95} />
         </mesh>
-        <mesh position={[0, 56, 75]}>
-          <planeGeometry args={[120, 28]} />
+        <mesh position={[0, 62, 68]}>
+          <planeGeometry args={[130, 30]} />
           <meshBasicMaterial map={hillSign} />
         </mesh>
       </group>
 
-      {/* Sunset Strip Retro Cinema Marquee */}
-      <group position={[-40, 0, 50]}>
+      {/* Sunset Strip Retro Cinema Marquee (clear of Elementary School lot) */}
+      <group position={[42, 0, -45]}>
         <mesh position={[0, 12, 0]}>
           <boxGeometry args={[26, 24, 38]} />
           <meshStandardMaterial color="#31243d" roughness={0.6} />
         </mesh>
-        <mesh position={[13.4, 14, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <mesh position={[-13.4, 14, 0]} rotation={[0, -Math.PI / 2, 0]}>
           <planeGeometry args={[26, 11]} />
           <meshBasicMaterial map={stripSign} />
         </mesh>
