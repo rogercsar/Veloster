@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { collisionWorld, type ObstacleBox } from './collisionWorld';
@@ -10,6 +10,8 @@ interface PlacedProp {
   scale?: number;
   /** Optional XZ collider half-extents (halfW, halfD) for solid buildings */
   collider?: [number, number];
+  /** Decorative street furniture / extra trees skipped on Low/Mobile quality */
+  detail?: boolean;
 }
 
 const P = (file: string) => `./models/predios/${file}`;
@@ -31,13 +33,13 @@ const CITY_MODULAR_LAYOUTS: Record<string, PlacedProp[]> = {
     { url: P('apartment-block.glb'), position: [-42, 0, -175], rotationY: Math.PI / 2, collider: [8, 10] },
     // Authentic NYC sidewalk street furniture
     { url: P('corner-newsstand.glb'), position: [-21, 0.12, 130], rotationY: Math.PI / 2, collider: [1.4, 1.4] },
-    { url: P('corner-newsstand.glb'), position: [21, 0.12, -35], rotationY: -Math.PI / 2, collider: [1.4, 1.4] },
+    { url: P('corner-newsstand.glb'), position: [21, 0.12, -35], rotationY: -Math.PI / 2, collider: [1.4, 1.4], detail: true },
     { url: P('bus-stop.glb'), position: [20.5, 0.12, 135], rotationY: -Math.PI / 2, collider: [1.2, 2.0] },
-    { url: P('bus-stop.glb'), position: [-20.5, 0.12, -55], rotationY: Math.PI / 2, collider: [1.2, 2.0] },
-    { url: P('glass-phone-booth.glb'), position: [-20, 0.12, 175], rotationY: Math.PI / 2 },
-    { url: P('glass-phone-booth.glb'), position: [20, 0.12, 85], rotationY: -Math.PI / 2 },
-    { url: P('street-mailbox.glb'), position: [-19.5, 0.12, 150], rotationY: Math.PI / 2 },
-    { url: P('street-mailbox.glb'), position: [19.5, 0.12, 25], rotationY: -Math.PI / 2 },
+    { url: P('bus-stop.glb'), position: [-20.5, 0.12, -55], rotationY: Math.PI / 2, collider: [1.2, 2.0], detail: true },
+    { url: P('glass-phone-booth.glb'), position: [-20, 0.12, 175], rotationY: Math.PI / 2, detail: true },
+    { url: P('glass-phone-booth.glb'), position: [20, 0.12, 85], rotationY: -Math.PI / 2, detail: true },
+    { url: P('street-mailbox.glb'), position: [-19.5, 0.12, 150], rotationY: Math.PI / 2, detail: true },
+    { url: P('street-mailbox.glb'), position: [19.5, 0.12, 25], rotationY: -Math.PI / 2, detail: true },
   ],
 
   'miami-beach-deco-drive': [
@@ -51,18 +53,18 @@ const CITY_MODULAR_LAYOUTS: Record<string, PlacedProp[]> = {
     // Beachfront Plaza: Fountain + Wooden Gazebo + Benches
     { url: P('tiered-fountain.glb'), position: [38, 0, 60], rotationY: 0, collider: [2, 2] },
     { url: P('octagonal-wooden-gazebo.glb'), position: [48, 0, 42], rotationY: 0, collider: [2.4, 2.4] },
-    { url: P('park-bench.glb'), position: [21, 0.12, 140], rotationY: -Math.PI / 2 },
-    { url: P('park-bench.glb'), position: [21, 0.12, 75], rotationY: -Math.PI / 2 },
-    { url: P('park-bench.glb'), position: [-21, 0.12, 95], rotationY: Math.PI / 2 },
+    { url: P('park-bench.glb'), position: [21, 0.12, 140], rotationY: -Math.PI / 2, detail: true },
+    { url: P('park-bench.glb'), position: [21, 0.12, 75], rotationY: -Math.PI / 2, detail: true },
+    { url: P('park-bench.glb'), position: [-21, 0.12, 95], rotationY: Math.PI / 2, detail: true },
     // Real 3D Coconut Palms lining Ocean Drive
     { url: P('coconut-palm.glb'), position: [-22, 0, 185], rotationY: 0.4 },
     { url: P('coconut-palm.glb'), position: [22, 0, 180], rotationY: 1.8 },
-    { url: P('coconut-palm.glb'), position: [-22, 0, 125], rotationY: 2.3 },
+    { url: P('coconut-palm.glb'), position: [-22, 0, 125], rotationY: 2.3, detail: true },
     { url: P('coconut-palm.glb'), position: [22, 0, 120], rotationY: 0.9 },
     { url: P('coconut-palm.glb'), position: [-22, 0, 65], rotationY: 3.1 },
-    { url: P('coconut-palm.glb'), position: [22, 0, 35], rotationY: 1.2 },
-    { url: P('coconut-palm.glb'), position: [-22, 0, -65], rotationY: 0.5 },
-    { url: P('coconut-palm.glb'), position: [22, 0, -120], rotationY: 2.7 },
+    { url: P('coconut-palm.glb'), position: [22, 0, 35], rotationY: 1.2, detail: true },
+    { url: P('coconut-palm.glb'), position: [-22, 0, -65], rotationY: 0.5, detail: true },
+    { url: P('coconut-palm.glb'), position: [22, 0, -120], rotationY: 2.7, detail: true },
   ],
 
   'chicago-loop': [
@@ -96,12 +98,12 @@ const CITY_MODULAR_LAYOUTS: Record<string, PlacedProp[]> = {
     // Real 3D California Palms
     { url: P('coconut-palm.glb'), position: [-22, 0, 195], rotationY: 0.2 },
     { url: P('coconut-palm.glb'), position: [22, 0, 195], rotationY: 1.5 },
-    { url: P('coconut-palm.glb'), position: [-22, 0, 130], rotationY: 2.1 },
+    { url: P('coconut-palm.glb'), position: [-22, 0, 130], rotationY: 2.1, detail: true },
     { url: P('coconut-palm.glb'), position: [22, 0, 130], rotationY: 0.7 },
     { url: P('coconut-palm.glb'), position: [-22, 0, 50], rotationY: 1.9 },
-    { url: P('coconut-palm.glb'), position: [22, 0, 50], rotationY: 3.0 },
-    { url: P('coconut-palm.glb'), position: [-22, 0, -70], rotationY: 0.9 },
-    { url: P('coconut-palm.glb'), position: [22, 0, -130], rotationY: 2.4 },
+    { url: P('coconut-palm.glb'), position: [22, 0, 50], rotationY: 3.0, detail: true },
+    { url: P('coconut-palm.glb'), position: [-22, 0, -70], rotationY: 0.9, detail: true },
+    { url: P('coconut-palm.glb'), position: [22, 0, -130], rotationY: 2.4, detail: true },
   ],
 
   'las-vegas-desert-strip': [
@@ -137,44 +139,121 @@ const CITY_MODULAR_LAYOUTS: Record<string, PlacedProp[]> = {
     { url: P('oak-tree.glb'), position: [-25, 0, 55], rotationY: 0.8 },
     { url: P('sweetgum-in-autumn.glb'), position: [25, 0, 35], rotationY: 1.7 },
     { url: P('oak-tree.glb'), position: [-25, 0, -55], rotationY: 2.8 },
-    { url: P('park-bench.glb'), position: [20.5, 0.12, 80], rotationY: -Math.PI / 2 },
-    { url: P('park-bench.glb'), position: [20.5, 0.12, 55], rotationY: -Math.PI / 2 },
-    { url: P('victorian-gas-lamp.glb'), position: [-19, 0.12, 165], rotationY: 0 },
-    { url: P('victorian-gas-lamp.glb'), position: [19, 0.12, 165], rotationY: 0 },
+    { url: P('park-bench.glb'), position: [20.5, 0.12, 80], rotationY: -Math.PI / 2, detail: true },
+    { url: P('park-bench.glb'), position: [20.5, 0.12, 55], rotationY: -Math.PI / 2, detail: true },
+    { url: P('victorian-gas-lamp.glb'), position: [-19, 0.12, 165], rotationY: 0, detail: true },
+    { url: P('victorian-gas-lamp.glb'), position: [19, 0.12, 165], rotationY: 0, detail: true },
   ],
 };
 
-function ModularGlbInstance({ prop }: { prop: PlacedProp }) {
-  const { scene } = useGLTF(prop.url);
+/**
+ * Renders all placements sharing the same GLB URL using GPU InstancedMesh
+ * (exact child local transforms preserved via matrixWorld), drastically reducing
+ * draw calls and cloned scene graphs for repeated buildings, palms, trees, and benches.
+ */
+function InstancedGlbGroup({ url, props }: { url: string; props: PlacedProp[] }) {
+  const { scene } = useGLTF(url);
+  const meshRefs = useRef<Array<THREE.InstancedMesh | null>>([]);
 
-  const cloned = useMemo(() => {
-    const copy = scene.clone(true);
-    copy.traverse((child) => {
+  const parts = useMemo(() => {
+    scene.updateMatrixWorld(true);
+    const list: Array<{
+      geometry: THREE.BufferGeometry;
+      material: THREE.Material;
+      localMatrix: THREE.Matrix4;
+    }> = [];
+    scene.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
-        mesh.receiveShadow = true;
+        const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+        if (mesh.geometry && mat) {
+          list.push({
+            geometry: mesh.geometry,
+            material: mat,
+            localMatrix: mesh.matrixWorld.clone(),
+          });
+        }
       }
     });
-    return copy;
+    return list;
   }, [scene]);
 
+  useEffect(() => {
+    const propMatrix = new THREE.Matrix4();
+    const finalMatrix = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const euler = new THREE.Euler();
+    const scaleVec = new THREE.Vector3();
+
+    for (let p = 0; p < parts.length; p++) {
+      const inst = meshRefs.current[p];
+      if (!inst) continue;
+      const localMat = parts[p].localMatrix;
+
+      props.forEach((prop, i) => {
+        const s = prop.scale ?? 1;
+        pos.set(prop.position[0], prop.position[1], prop.position[2]);
+        euler.set(0, prop.rotationY, 0);
+        quat.setFromEuler(euler);
+        scaleVec.set(s, s, s);
+        propMatrix.compose(pos, quat, scaleVec);
+        finalMatrix.multiplyMatrices(propMatrix, localMat);
+        inst.setMatrixAt(i, finalMatrix);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+    }
+  }, [parts, props]);
+
   return (
-    <primitive
-      object={cloned}
-      position={prop.position}
-      rotation={[0, prop.rotationY, 0]}
-      scale={prop.scale ?? 1}
-    />
+    <group>
+      {parts.map((part, idx) => (
+        <instancedMesh
+          key={idx}
+          ref={(el) => {
+            meshRefs.current[idx] = el;
+          }}
+          args={[part.geometry, part.material, props.length]}
+          frustumCulled={false}
+          receiveShadow
+        />
+      ))}
+    </group>
   );
 }
 
 interface ModularDistrictProps {
   cityId: string;
   previewOnly?: boolean;
+  highQuality?: boolean;
 }
 
-export function ModularDistrictProps({ cityId, previewOnly = false }: ModularDistrictProps) {
-  const items = CITY_MODULAR_LAYOUTS[cityId] ?? CITY_MODULAR_LAYOUTS['new-york-neon-crossroads'];
+export function ModularDistrictProps({
+  cityId,
+  previewOnly = false,
+  highQuality = true,
+}: ModularDistrictProps) {
+  const items = useMemo(() => {
+    const raw = CITY_MODULAR_LAYOUTS[cityId] ?? CITY_MODULAR_LAYOUTS['new-york-neon-crossroads'];
+    return raw.filter((item) => {
+      // In Menu/Garage showroom (car at z = 160), skip far-away northern props to save VRAM & load time
+      if (previewOnly && item.position[2] < 10) return false;
+      // On Low/Mobile quality, skip minor street furniture & extra trees
+      if (!highQuality && item.detail) return false;
+      return true;
+    });
+  }, [cityId, previewOnly, highQuality]);
+
+  // Group placements by unique GLB URL so repeated models share a single GPU InstancedMesh!
+  const groupedByUrl = useMemo(() => {
+    const map = new Map<string, PlacedProp[]>();
+    for (const item of items) {
+      const list = map.get(item.url);
+      if (list) list.push(item);
+      else map.set(item.url, [item]);
+    }
+    return Array.from(map.entries());
+  }, [items]);
 
   useEffect(() => {
     if (previewOnly) return;
@@ -197,9 +276,9 @@ export function ModularDistrictProps({ cityId, previewOnly = false }: ModularDis
 
   return (
     <group>
-      {items.map((prop, idx) => (
-        <Suspense key={`${cityId}-${idx}-${prop.url}`} fallback={null}>
-          <ModularGlbInstance prop={prop} />
+      {groupedByUrl.map(([url, groupProps]) => (
+        <Suspense key={`${cityId}-${url}`} fallback={null}>
+          <InstancedGlbGroup url={url} props={groupProps} />
         </Suspense>
       ))}
     </group>

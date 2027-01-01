@@ -9,7 +9,12 @@ import path from 'node:path';
  * Usage:
  *   npm run optimize-models
  */
-const dirs = ['public/models/veiculos', 'public/models/passeio', 'public/models/personagens'];
+const dirs = [
+  'public/models/veiculos',
+  'public/models/passeio',
+  'public/models/personagens',
+  'public/models/predios',
+];
 
 for (const relDir of dirs) {
   const fullDir = path.join(process.cwd(), relDir);
@@ -18,8 +23,9 @@ for (const relDir of dirs) {
   for (const f of files) {
     const filePath = path.join(fullDir, f);
     console.log(`[optimize-models] Optimizing ${relDir}/${f}...`);
-    execSync(`npx --yes @gltf-transform/cli optimize "${filePath}" "${filePath}" --compress draco --texture-compress webp`, {
-      stdio: 'inherit',
-    });
+    execSync(
+      `npx --yes @gltf-transform/cli optimize "${filePath}" "${filePath}" --compress draco --texture-compress webp --texture-size 1024`,
+      { stdio: 'inherit' }
+    );
   }
 }

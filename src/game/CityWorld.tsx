@@ -667,7 +667,7 @@ export function CityWorld({
       <CityLandmarks cityId={city.id} />
 
       {/* Real 3D Modular GLB Buildings, Houses, Schools, Stadium, Hospital, Palms & Street Furniture */}
-      <ModularDistrictProps cityId={city.id} previewOnly={previewOnly} />
+      <ModularDistrictProps cityId={city.id} previewOnly={previewOnly} highQuality={highQuality} />
 
       {/* Living City Details & Smashables only in active Race (keeps Menu/Garage VRAM ultra-light) */}
       {!previewOnly && <LivingCityDetails cityId={city.id} highQuality={highQuality} />}

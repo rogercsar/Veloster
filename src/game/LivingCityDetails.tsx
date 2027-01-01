@@ -59,11 +59,13 @@ function AnimatedMannequin({
   sourceScene,
   clips,
   isSpectator,
+  highQuality,
 }: {
   agent: PedestrianAgent;
   sourceScene: THREE.Object3D;
   clips: MannequinClips;
   isSpectator: boolean;
+  highQuality: boolean;
 }) {
   const groupRef = useRef<THREE.Group>(null);
 
@@ -72,8 +74,8 @@ function AnimatedMannequin({
     obj.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
+        mesh.castShadow = highQuality;
+        mesh.receiveShadow = highQuality;
         if (mesh.material) {
           const mat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material).clone();
           if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
@@ -85,7 +87,7 @@ function AnimatedMannequin({
       }
     });
     return obj;
-  }, [sourceScene, agent.shirtColor]);
+  }, [sourceScene, agent.shirtColor, highQuality]);
 
   const mixer = useMemo(() => new THREE.AnimationMixer(cloned), [cloned]);
 
@@ -157,13 +159,25 @@ function AnimatedMannequin({
     const ai = aiRef.current;
     const acts = actionsRef.current;
 
-    mixer.update(dt);
-    if (ai.screamCooldown > 0) ai.screamCooldown -= dt;
-
     const car = liveCarImpactRef;
     const dxToPed = ai.x - car.x;
     const dzToPed = ai.z - car.z;
-    const distToCar = Math.hypot(dxToPed, dzToPed);
+    const distSq = dxToPed * dxToPed + dzToPed * dzToPed;
+
+    // Distance culling: freeze skeletal skinning & hide far pedestrians to save mobile CPU/GPU!
+    const cullDist = highQuality ? 135 : 95;
+    if (isRacing && ai.state === 'walk' && distSq > cullDist * cullDist) {
+      if (groupRef.current) groupRef.current.visible = false;
+      return;
+    }
+    if (groupRef.current && !groupRef.current.visible) {
+      groupRef.current.visible = true;
+    }
+
+    mixer.update(dt);
+    if (ai.screamCooldown > 0) ai.screamCooldown -= dt;
+
+    const distToCar = Math.sqrt(distSq);
     const carSpeed = Math.abs(car.speed);
 
     // 1. Check direct vehicle-vs-pedestrian collision during racing!
@@ -354,7 +368,13 @@ function AnimatedMannequin({
 /**
  * Renders interactive animated pedestrians (sidewalk walkers, crosswalk crossers & spectators).
  */
-function MannequinPedestrians({ pedestrians }: { pedestrians: PedestrianAgent[] }) {
+function MannequinPedestrians({
+  pedestrians,
+  highQuality,
+}: {
+  pedestrians: PedestrianAgent[];
+  highQuality: boolean;
+}) {
   const { scene, animations } = useGLTF(PEDESTRIAN_MODEL_URL);
 
   const clips = useMemo<MannequinClips>(() => {
@@ -369,8 +389,8 @@ function MannequinPedestrians({ pedestrians }: { pedestrians: PedestrianAgent[] 
   }, [animations]);
 
   const activeList = useMemo(
-    () => pedestrians.slice(0, useGameStore.getState().settings.graphicsQuality === 'high' ? 9 : 5),
-    [pedestrians]
+    () => pedestrians.slice(0, highQuality ? 9 : 5),
+    [pedestrians, highQuality]
   );
 
   return (
@@ -382,6 +402,7 @@ function MannequinPedestrians({ pedestrians }: { pedestrians: PedestrianAgent[] 
           sourceScene={scene}
           clips={clips}
           isSpectator={idx === 0}
+          highQuality={highQuality}
         />
       ))}
     </group>
@@ -389,7 +410,15 @@ function MannequinPedestrians({ pedestrians }: { pedestrians: PedestrianAgent[] 
 }
 
 /** Single real 3D passenger traffic car that brakes & honks when the player cuts in front! */
-function TrafficVehicleInstance({ agent, id }: { agent: TrafficCarAgent; id: string }) {
+function TrafficVehicleInstance({
+  agent,
+  id,
+  highQuality,
+}: {
+  agent: TrafficCarAgent;
+  id: string;
+  highQuality: boolean;
+}) {
   const { scene } = useGLTF(agent.modelUrl);
   const groupRef = useRef<THREE.Group>(null);
   const posRef = useRef(agent.pos);
@@ -409,12 +438,12 @@ function TrafficVehicleInstance({ agent, id }: { agent: TrafficCarAgent; id: str
     copy.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
+        mesh.castShadow = highQuality;
+        mesh.receiveShadow = highQuality;
       }
     });
     return { cloned: copy, wheelRig: extractWheelRig(copy) };
-  }, [scene]);
+  }, [scene, highQuality]);
 
   const rotY =
     agent.axis === 'z'
@@ -483,13 +512,26 @@ function TrafficVehicleInstance({ agent, id }: { agent: TrafficCarAgent; id: str
 
     const nextX = agent.axis === 'x' ? posRef.current : agent.laneCoord;
     const nextZ = agent.axis === 'z' ? posRef.current : agent.laneCoord;
-    groupRef.current.position.set(nextX, 0, nextZ);
+    const distSqToPlayer =
+      (nextX - liveCarImpactRef.x) ** 2 + (nextZ - liveCarImpactRef.z) ** 2;
+    const maxVisibleDist = highQuality ? 260 : 185;
+    const isVisible = !isRacing || distSqToPlayer < maxVisibleDist * maxVisibleDist;
+    groupRef.current.visible = isVisible;
 
-    // Register solid live vehicle collider so the player collides with traffic instead of phasing through
-    if (isRacing) {
-      collisionWorld.upsertVehicle(id, nextX, nextZ, 1.7);
+    if (isVisible) {
+      groupRef.current.position.set(nextX, 0, nextZ);
+      // Only animate wheel quaternions when within visual range
+      if (distSqToPlayer < 130 * 130) {
+        updateWheelRig(wheelRig, currentSpeedRef.current, dt, 0);
+      }
     }
-    updateWheelRig(wheelRig, currentSpeedRef.current, dt, 0);
+
+    // Register solid live vehicle collider only when near the player
+    if (isRacing && distSqToPlayer < 100 * 100) {
+      collisionWorld.upsertVehicle(id, nextX, nextZ, 1.7);
+    } else {
+      collisionWorld.removeVehicle(id);
+    }
   });
 
   const initX = agent.axis === 'x' ? agent.pos : agent.laneCoord;
@@ -523,13 +565,19 @@ export function LivingCityDetails({ cityId, highQuality = true }: LivingCityDeta
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
 
+  const lastSignalStageRef = useRef(-1);
+
   // Functional 12-second urban traffic light cycle (N-S green 5s -> yellow 1s -> E-W green 5s -> yellow 1s)
   useFrame(({ clock }) => {
     if (useGameStore.getState().isPaused) return;
     const phase = clock.getElapsedTime() % 12;
-    const nsGreen = phase < 5;
-    const yellow = (phase >= 5 && phase < 6) || phase >= 11;
-    const ewGreen = phase >= 6 && phase < 11;
+    const stage = phase < 5 ? 0 : phase < 6 ? 1 : phase < 11 ? 2 : 3;
+    if (stage === lastSignalStageRef.current) return;
+    lastSignalStageRef.current = stage;
+
+    const nsGreen = stage === 0;
+    const yellow = stage === 1 || stage === 3;
+    const ewGreen = stage === 2;
 
     trafficSignalRef.nsGreen = nsGreen;
     trafficSignalRef.ewGreen = ewGreen;
@@ -799,7 +847,7 @@ export function LivingCityDetails({ cityId, highQuality = true }: LivingCityDeta
 
       {/* Strolling Pedestrians using studio-mannequin.glb */}
       <Suspense fallback={null}>
-        <MannequinPedestrians pedestrians={data.pedestrians} />
+        <MannequinPedestrians pedestrians={data.pedestrians} highQuality={highQuality} />
       </Suspense>
 
       {/* Real 3D Passenger Traffic Vehicles */}
@@ -809,6 +857,7 @@ export function LivingCityDetails({ cityId, highQuality = true }: LivingCityDeta
             key={`${cityId}-t-${idx}`}
             id={`${cityId}-t-${idx}`}
             agent={agent}
+            highQuality={highQuality}
           />
         ))}
       </Suspense>
