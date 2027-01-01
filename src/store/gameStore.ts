@@ -48,6 +48,14 @@ export const VEHICLE_PRICES: Record<string, number> = {
 
 export const UPGRADE_COSTS = [800, 1600, 2800];
 
+/** Need for Speed style entry fees (buy-ins) and 1st-place base prizes per mode */
+export const RACE_ECONOMY: Record<GameMode, { entryFee: number; winPrize: number }> = {
+  practice: { entryFee: 0, winPrize: 0 },
+  career: { entryFee: 200, winPrize: 1200 },
+  'vs-ai': { entryFee: 300, winPrize: 1500 },
+  p2p: { entryFee: 500, winPrize: 1800 },
+};
+
 export interface TelemetryState {
   speedKmh: number;
   rpm: number;
@@ -103,7 +111,9 @@ interface GameState {
   raceRunId: number;
   lastFinishTimeMs: number | null;
   lastRacePosition: number;
+  lastEntryFeePaid: number;
   lastCreditsEarned: number;
+  lastNetCredits: number;
   lastMedal: MedalTier | null;
   lastNewGhostRecord: boolean;
   pendingInviteRoom: string | null;
@@ -254,7 +264,9 @@ export const useGameStore = create<GameState>((set, get) => ({
   raceRunId: 1,
   lastFinishTimeMs: null,
   lastRacePosition: 1,
+  lastEntryFeePaid: 0,
   lastCreditsEarned: 0,
+  lastNetCredits: 0,
   lastMedal: null,
   lastNewGhostRecord: false,
   pendingInviteRoom: null,
@@ -347,22 +359,43 @@ export const useGameStore = create<GameState>((set, get) => ({
       const activeMode = mode ?? state.gameMode;
       const totalRacers =
         activeMode === 'vs-ai' ? 3 : activeMode === 'career' || activeMode === 'p2p' ? 2 : 1;
-      // Ensure player launches with an unlocked vehicle
       const safeVehicleId = state.unlockedVehicleIds.includes(state.selectedVehicleId)
         ? state.selectedVehicleId
         : state.unlockedVehicleIds[0] ?? VEHICLES_REGISTRY[0].id;
+
+      // Deduct race buy-in fee (Practice is free; Career offers free sponsor rescue if balance < fee)
+      const baseFee = RACE_ECONOMY[activeMode].entryFee;
+      const feeToPay =
+        activeMode === 'career' && state.credits < baseFee
+          ? 0
+          : Math.min(state.credits, baseFee);
+      const nextCredits = state.credits - feeToPay;
+
+      if (feeToPay > 0) {
+        saveProfile({
+          credits: nextCredits,
+          unlockedVehicleIds: state.unlockedVehicleIds,
+          careerCompletedCities: state.careerCompletedCities,
+          careerMedals: state.careerMedals,
+          neonColors: state.neonColors,
+          upgrades: state.upgrades,
+        });
+      }
 
       return {
         screen: 'racing',
         gameMode: activeMode,
         selectedVehicleId: safeVehicleId,
         selectedCityId: cityIdOverride ?? state.selectedCityId,
+        credits: nextCredits,
         isPaused: false,
         countdownActive: true,
         raceRunId: state.raceRunId + 1,
         lastFinishTimeMs: null,
         lastRacePosition: 1,
+        lastEntryFeePaid: feeToPay,
         lastCreditsEarned: 0,
+        lastNetCredits: -feeToPay,
         lastMedal: null,
         lastNewGhostRecord: false,
         telemetry: { ...INITIAL_TELEMETRY, racePosition: totalRacers, totalRacers },
@@ -377,14 +410,35 @@ export const useGameStore = create<GameState>((set, get) => ({
           : state.gameMode === 'career' || state.gameMode === 'p2p'
             ? 2
             : 1;
+      const baseFee = RACE_ECONOMY[state.gameMode].entryFee;
+      const feeToPay =
+        state.gameMode === 'career' && state.credits < baseFee
+          ? 0
+          : Math.min(state.credits, baseFee);
+      const nextCredits = state.credits - feeToPay;
+
+      if (feeToPay > 0) {
+        saveProfile({
+          credits: nextCredits,
+          unlockedVehicleIds: state.unlockedVehicleIds,
+          careerCompletedCities: state.careerCompletedCities,
+          careerMedals: state.careerMedals,
+          neonColors: state.neonColors,
+          upgrades: state.upgrades,
+        });
+      }
+
       return {
         screen: 'racing',
+        credits: nextCredits,
         isPaused: false,
         countdownActive: true,
         raceRunId: state.raceRunId + 1,
         lastFinishTimeMs: null,
         lastRacePosition: 1,
+        lastEntryFeePaid: feeToPay,
         lastCreditsEarned: 0,
+        lastNetCredits: -feeToPay,
         lastMedal: null,
         lastNewGhostRecord: false,
         telemetry: { ...INITIAL_TELEMETRY, racePosition: totalRacers, totalRacers },
@@ -393,19 +447,24 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   finishRace: (elapsedMs, position, isNewGhostRecord = false) =>
     set((state) => {
-      // Calculate Medal & Credits Reward
       const medal: MedalTier =
         elapsedMs < 52000 ? 'gold' : elapsedMs < 68000 ? 'silver' : 'bronze';
-      const baseReward =
-        state.gameMode === 'practice'
-          ? 350
-          : position === 1
-            ? 1400
-            : position === 2
-              ? 850
-              : 500;
-      const medalBonus = medal === 'gold' ? 500 : medal === 'silver' ? 250 : 100;
-      const earned = baseReward + medalBonus;
+      const medalBonus = medal === 'gold' ? 300 : medal === 'silver' ? 150 : 0;
+
+      // Practice awards 0 CR$. Competitive modes reward victory and forfeit entry fee on defeat!
+      let earned = 0;
+      if (state.gameMode === 'practice') {
+        earned = 0;
+      } else if (state.gameMode === 'career') {
+        earned = position === 1 ? RACE_ECONOMY.career.winPrize + medalBonus : 0;
+      } else if (state.gameMode === 'vs-ai') {
+        earned =
+          position === 1 ? RACE_ECONOMY['vs-ai'].winPrize + medalBonus : position === 2 ? 250 : 0;
+      } else if (state.gameMode === 'p2p') {
+        earned = position === 1 ? RACE_ECONOMY.p2p.winPrize : 0;
+      }
+
+      const netCredits = earned - state.lastEntryFeePaid;
 
       let nextCompleted = state.careerCompletedCities;
       if (
@@ -439,6 +498,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         lastFinishTimeMs: elapsedMs,
         lastRacePosition: position,
         lastCreditsEarned: earned,
+        lastNetCredits: netCredits,
         lastMedal: medal,
         lastNewGhostRecord: isNewGhostRecord,
         careerCompletedCities: nextCompleted,

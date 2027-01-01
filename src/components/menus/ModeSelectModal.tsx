@@ -1,9 +1,10 @@
-import { ArrowLeft, Bot, Compass, Crown, Mic, Play, Wifi } from 'lucide-react';
+import { ArrowLeft, Bot, Coins, Compass, Crown, Mic, Play, Wifi } from 'lucide-react';
 import { CITIES_REGISTRY, getCityById } from '../../game/assetsRegistry';
-import { useGameStore } from '../../store/gameStore';
+import { RACE_ECONOMY, useGameStore } from '../../store/gameStore';
 
 export function ModeSelectModal() {
   const selectedCityId = useGameStore((s) => s.selectedCityId);
+  const credits = useGameStore((s) => s.credits);
   const careerCompletedCities = useGameStore((s) => s.careerCompletedCities);
   const startRace = useGameStore((s) => s.startRace);
   const setScreen = useGameStore((s) => s.setScreen);
@@ -12,6 +13,13 @@ export function ModeSelectModal() {
   const nextCareerCity =
     CITIES_REGISTRY.find((c) => !careerCompletedCities.includes(c.id)) ?? CITIES_REGISTRY[0];
   const careerStageNum = Math.min(careerCompletedCities.length + 1, CITIES_REGISTRY.length);
+
+  const canAffordVsAi = credits >= RACE_ECONOMY['vs-ai'].entryFee;
+  const canAffordP2P = credits >= RACE_ECONOMY.p2p.entryFee;
+  const careerFeeLabel =
+    credits < RACE_ECONOMY.career.entryFee
+      ? 'Patrocínio: CR$ 0'
+      : `Inscrição: CR$ ${RACE_ECONOMY.career.entryFee}`;
 
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center p-2.5 sm:p-5 bg-veloster-navy/75 backdrop-blur-md">
@@ -35,15 +43,21 @@ export function ModeSelectModal() {
             </div>
           </div>
 
-          <div className="text-right">
-            <div className="text-[9px] uppercase tracking-widest text-slate-400">Distrito</div>
-            <div className="font-display text-[11px] sm:text-xs font-bold text-veloster-gold">
-              {city.name}
+          <div className="flex items-center gap-2">
+            <div className="glass-panel rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 border-veloster-gold/30">
+              <Coins className="w-3.5 h-3.5 text-veloster-gold" />
+              <span className="font-mono text-xs font-black text-veloster-gold tabular-nums">
+                CR$ {credits.toLocaleString('pt-BR')}
+              </span>
+            </div>
+            <div className="text-right hidden sm:block">
+              <div className="text-[9px] uppercase tracking-widest text-slate-400">Distrito</div>
+              <div className="font-display text-xs font-bold text-white">{city.name}</div>
             </div>
           </div>
         </div>
 
-        {/* 4 Mode Cards: single horizontal 4-column row on landscape mobile (852x393) & desktop */}
+        {/* 4 Mode Cards with Need for Speed Buy-in & Prize Info */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
           {/* 1. CARREIRA */}
           <button
@@ -60,11 +74,14 @@ export function ModeSelectModal() {
                 </span>
               </div>
               <h3 className="font-display text-xs sm:text-sm font-black text-white">CARREIRA</h3>
-              <p className="text-[10px] text-slate-300 mt-1 hidden md:block short:hidden">
-                Vença o rival de cada cidade para avançar nas 6 etapas.
-              </p>
-              <div className="text-[9px] sm:text-[10px] font-semibold text-veloster-gold mt-1 truncate">
+              <div className="text-[9px] sm:text-[10px] font-semibold text-veloster-gold mt-0.5 truncate">
                 Etapa {careerStageNum}: {nextCareerCity.name}
+              </div>
+              <div className="mt-1.5 space-y-0.5 font-mono text-[9px]">
+                <div className="text-rose-300">{careerFeeLabel}</div>
+                <div className="text-emerald-300">
+                  1º Lugar: +CR$ {RACE_ECONOMY.career.winPrize}
+                </div>
               </div>
             </div>
 
@@ -76,8 +93,13 @@ export function ModeSelectModal() {
 
           {/* 2. CONTRA MÁQUINA */}
           <button
+            disabled={!canAffordVsAi}
             onClick={() => startRace('vs-ai', selectedCityId)}
-            className="group relative overflow-hidden rounded-xl sm:rounded-2xl bg-gradient-to-b from-veloster-amber/15 to-veloster-navy/90 border border-veloster-amber/40 hover:border-veloster-amber p-2.5 sm:p-4 short:p-2.5 text-left flex flex-col justify-between gap-2 transition hover:-translate-y-0.5 active:scale-[0.98]"
+            className={`group relative overflow-hidden rounded-xl sm:rounded-2xl bg-gradient-to-b from-veloster-amber/15 to-veloster-navy/90 border p-2.5 sm:p-4 short:p-2.5 text-left flex flex-col justify-between gap-2 transition ${
+              canAffordVsAi
+                ? 'border-veloster-amber/40 hover:border-veloster-amber hover:-translate-y-0.5 active:scale-[0.98]'
+                : 'border-white/10 opacity-55 cursor-not-allowed'
+            }`}
           >
             <div>
               <div className="flex items-center justify-between mb-1.5">
@@ -89,21 +111,26 @@ export function ModeSelectModal() {
                 </span>
               </div>
               <h3 className="font-display text-xs sm:text-sm font-black text-white">VS MÁQUINA</h3>
-              <p className="text-[10px] text-slate-300 mt-1 hidden md:block short:hidden">
-                Dispute a ponta contra 2 pilotos IA tunados.
-              </p>
-              <div className="text-[9px] sm:text-[10px] font-semibold text-veloster-amber mt-1 truncate">
+              <div className="text-[9px] sm:text-[10px] font-semibold text-veloster-amber mt-0.5 truncate">
                 {city.name}
+              </div>
+              <div className="mt-1.5 space-y-0.5 font-mono text-[9px]">
+                <div className="text-rose-300">
+                  Inscrição: CR$ {RACE_ECONOMY['vs-ai'].entryFee}
+                </div>
+                <div className="text-emerald-300">
+                  1º Lugar: +CR$ {RACE_ECONOMY['vs-ai'].winPrize}
+                </div>
               </div>
             </div>
 
             <div className="flex items-center justify-between text-[10px] font-display font-bold uppercase text-veloster-amber pt-1.5 border-t border-white/10">
-              <span>Correr</span>
+              <span>{canAffordVsAi ? 'Correr' : 'Sem Saldo'}</span>
               <Play className="w-3 h-3 fill-veloster-amber" />
             </div>
           </button>
 
-          {/* 3. TREINO */}
+          {/* 3. TREINO (GRÁTIS, SEM PRÊMIO EM DINHEIRO) */}
           <button
             onClick={() => startRace('practice', selectedCityId)}
             className="group relative overflow-hidden rounded-xl sm:rounded-2xl bg-gradient-to-b from-sky-500/15 to-veloster-navy/90 border border-sky-400/35 hover:border-sky-400 p-2.5 sm:p-4 short:p-2.5 text-left flex flex-col justify-between gap-2 transition hover:-translate-y-0.5 active:scale-[0.98]"
@@ -114,15 +141,16 @@ export function ModeSelectModal() {
                   <Compass className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-400" />
                 </div>
                 <span className="font-mono text-[9px] font-bold text-sky-400 bg-sky-400/10 px-1.5 py-0.5 rounded-full">
-                  SOLO
+                  GRÁTIS
                 </span>
               </div>
               <h3 className="font-display text-xs sm:text-sm font-black text-white">TREINO</h3>
-              <p className="text-[10px] text-slate-300 mt-1 hidden md:block short:hidden">
-                Pista livre para praticar drift, nitro e bater recordes.
-              </p>
-              <div className="text-[9px] sm:text-[10px] font-semibold text-sky-400 mt-1 truncate">
-                Livre • {city.name}
+              <div className="text-[9px] sm:text-[10px] font-semibold text-sky-400 mt-0.5 truncate">
+                Ghost • {city.name}
+              </div>
+              <div className="mt-1.5 space-y-0.5 font-mono text-[9px]">
+                <div className="text-sky-300">Inscrição: GRÁTIS</div>
+                <div className="text-slate-400">Sem prêmio em CR$</div>
               </div>
             </div>
 
@@ -134,8 +162,13 @@ export function ModeSelectModal() {
 
           {/* 4. ONLINE P2P + VOZ */}
           <button
+            disabled={!canAffordP2P}
             onClick={() => setScreen('multiplayer')}
-            className="group relative overflow-hidden rounded-xl sm:rounded-2xl bg-gradient-to-b from-emerald-500/15 to-veloster-navy/90 border border-emerald-400/40 hover:border-emerald-400 p-2.5 sm:p-4 short:p-2.5 text-left flex flex-col justify-between gap-2 transition hover:-translate-y-0.5 active:scale-[0.98]"
+            className={`group relative overflow-hidden rounded-xl sm:rounded-2xl bg-gradient-to-b from-emerald-500/15 to-veloster-navy/90 border p-2.5 sm:p-4 short:p-2.5 text-left flex flex-col justify-between gap-2 transition ${
+              canAffordP2P
+                ? 'border-emerald-400/40 hover:border-emerald-400 hover:-translate-y-0.5 active:scale-[0.98]'
+                : 'border-white/10 opacity-55 cursor-not-allowed'
+            }`}
           >
             <div>
               <div className="flex items-center justify-between mb-1.5">
@@ -148,16 +181,19 @@ export function ModeSelectModal() {
                 </span>
               </div>
               <h3 className="font-display text-xs sm:text-sm font-black text-white">ONLINE P2P</h3>
-              <p className="text-[10px] text-slate-300 mt-1 hidden md:block short:hidden">
-                Corra 1v1 via WebRTC com microfone ao vivo.
-              </p>
-              <div className="text-[9px] sm:text-[10px] font-semibold text-emerald-300 mt-1 truncate">
-                Sala P2P • Áudio
+              <div className="text-[9px] sm:text-[10px] font-semibold text-emerald-300 mt-0.5 truncate">
+                1v1 • Áudio real
+              </div>
+              <div className="mt-1.5 space-y-0.5 font-mono text-[9px]">
+                <div className="text-rose-300">Aposta: CR$ {RACE_ECONOMY.p2p.entryFee}</div>
+                <div className="text-emerald-300">
+                  Vitória: +CR$ {RACE_ECONOMY.p2p.winPrize}
+                </div>
               </div>
             </div>
 
             <div className="flex items-center justify-between text-[10px] font-display font-bold uppercase text-emerald-400 pt-1.5 border-t border-white/10">
-              <span>Lobby</span>
+              <span>{canAffordP2P ? 'Lobby' : 'Sem Saldo'}</span>
               <Play className="w-3 h-3 fill-emerald-400" />
             </div>
           </button>

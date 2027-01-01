@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Car, ChevronLeft, ChevronRight, Download, MapPin, Play, Settings, Trophy } from 'lucide-react';
+import { Car, ChevronLeft, ChevronRight, Coins, Download, MapPin, Play, Settings, Trophy } from 'lucide-react';
 import { CITIES_REGISTRY, getCityById, getVehicleById } from '../../game/assetsRegistry';
 import { RadioWidget } from '../hud/RadioWidget';
 import { useGameStore } from '../../store/gameStore';
@@ -12,6 +12,7 @@ interface BeforeInstallPromptEvent extends Event {
 export function MainMenu() {
   const selectedVehicleId = useGameStore((s) => s.selectedVehicleId);
   const selectedCityId = useGameStore((s) => s.selectedCityId);
+  const credits = useGameStore((s) => s.credits);
   const selectCity = useGameStore((s) => s.selectCity);
   const setScreen = useGameStore((s) => s.setScreen);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -65,6 +66,14 @@ export function MainMenu() {
         </div>
 
         <nav className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+          {/* Player Credits Balance Pill */}
+          <div className="glass-panel rounded-xl px-2.5 py-2 sm:px-3 sm:py-2.5 flex items-center gap-1.5 border-veloster-gold/35">
+            <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-veloster-gold shrink-0" />
+            <span className="font-mono text-[11px] sm:text-xs font-black text-veloster-gold tabular-nums">
+              CR$ {credits.toLocaleString('pt-BR')}
+            </span>
+          </div>
+
           {installPrompt && (
             <button
               onClick={handleInstallPwa}

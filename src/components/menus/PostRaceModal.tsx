@@ -8,7 +8,7 @@ import { formatRaceTime } from '../../lib/formatters';
 export function PostRaceModal() {
   const lastFinishTimeMs = useGameStore((s) => s.lastFinishTimeMs);
   const lastRacePosition = useGameStore((s) => s.lastRacePosition);
-  const lastCreditsEarned = useGameStore((s) => s.lastCreditsEarned);
+  const lastNetCredits = useGameStore((s) => s.lastNetCredits);
   const lastMedal = useGameStore((s) => s.lastMedal);
   const lastNewGhostRecord = useGameStore((s) => s.lastNewGhostRecord);
   const gameMode = useGameStore((s) => s.gameMode);
@@ -84,9 +84,20 @@ export function PostRaceModal() {
                 {medalLabel}
               </span>
             )}
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 px-2 py-0.5 text-[9px] font-mono font-bold text-emerald-300">
-              <Coins className="w-2.5 h-2.5" />+{lastCreditsEarned} CR$
-            </span>
+            {gameMode === 'practice' ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/5 border border-white/15 px-2 py-0.5 text-[9px] font-mono text-slate-300">
+                Treino (sem CR$)
+              </span>
+            ) : lastNetCredits >= 0 ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 px-2 py-0.5 text-[9px] font-mono font-bold text-emerald-300">
+                <Coins className="w-2.5 h-2.5" />+{lastNetCredits} CR$
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 border border-rose-400/40 px-2 py-0.5 text-[9px] font-mono font-bold text-rose-300">
+                <Coins className="w-2.5 h-2.5" />
+                {lastNetCredits} CR$
+              </span>
+            )}
             {lastNewGhostRecord && (
               <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 border border-sky-400/40 px-2 py-0.5 text-[9px] font-bold text-sky-300">
                 <Ghost className="w-2.5 h-2.5" />
