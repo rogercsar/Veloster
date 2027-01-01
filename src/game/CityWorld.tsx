@@ -1,11 +1,63 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react';
-import { Environment } from '@react-three/drei';
+import { Environment, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import type { CityAsset } from './assetsRegistry';
 import { collisionWorld, type ObstacleBox } from './collisionWorld';
 import { SmashableProps } from './SmashableProps';
 import { LivingCityDetails } from './LivingCityDetails';
 import { CityLandmarks } from './CityLandmarks';
+import { ModularDistrictProps } from './ModularDistrictProps';
+
+/** Renders all avenue street lamps across the city using the real victorian-gas-lamp.glb (instanced!) */
+function InstancedVictorianLamps({ poles }: { poles: Array<{ x: number; z: number }> }) {
+  const { scene } = useGLTF('./models/predios/victorian-gas-lamp.glb');
+  const meshRefs = useRef<Array<THREE.InstancedMesh | null>>([]);
+
+  const parts = useMemo(() => {
+    const list: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material }> = [];
+    scene.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        const mesh = child as THREE.Mesh;
+        const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+        if (mesh.geometry && mat) {
+          list.push({ geometry: mesh.geometry, material: mat });
+        }
+      }
+    });
+    return list;
+  }, [scene]);
+
+  useEffect(() => {
+    const dummy = new THREE.Object3D();
+    for (let p = 0; p < parts.length; p++) {
+      const inst = meshRefs.current[p];
+      if (!inst) continue;
+      poles.forEach((pole, i) => {
+        dummy.position.set(pole.x, 0.12, pole.z);
+        dummy.rotation.set(0, 0, 0);
+        // Scale 1.85 lifts the 3.62m lamp to a ~6.7m urban boulevard street lamp
+        dummy.scale.set(1.85, 1.85, 1.85);
+        dummy.updateMatrix();
+        inst.setMatrixAt(i, dummy.matrix);
+      });
+      inst.instanceMatrix.needsUpdate = true;
+    }
+  }, [parts, poles]);
+
+  return (
+    <group>
+      {parts.map((part, idx) => (
+        <instancedMesh
+          key={idx}
+          ref={(el) => {
+            meshRefs.current[idx] = el;
+          }}
+          args={[part.geometry, part.material, poles.length]}
+        />
+      ))}
+    </group>
+  );
+}
 
 /** Generates a tailored glowing skyscraper facade/window texture per city */
 const cachedWindowTextures = new Map<string, THREE.CanvasTexture>();
@@ -228,8 +280,6 @@ export function CityWorld({
   const buildingRef = useRef<THREE.InstancedMesh>(null);
   const neonCrownRef = useRef<THREE.InstancedMesh>(null);
   const billboardRef = useRef<THREE.InstancedMesh>(null);
-  const poleRef = useRef<THREE.InstancedMesh>(null);
-  const bulbRef = useRef<THREE.InstancedMesh>(null);
   const dashRef = useRef<THREE.InstancedMesh>(null);
   const palmTrunkRef = useRef<THREE.InstancedMesh>(null);
   const palmLeafRef = useRef<THREE.InstancedMesh>(null);
@@ -292,6 +342,11 @@ export function CityWorld({
         const cz = bz + (rand() - 0.5) * 10;
         const w = 24 + rand() * 22;
         const d = 24 + rand() * 22;
+
+        // Keep showcase central avenue frontage open for real 3D modular GLB buildings, houses, schools, hospitals & parks
+        if (Math.abs(cx) < 115 && cz > -210 && cz < 220) continue;
+        // Keep Chicago stadium lot open
+        if (city.id === 'chicago-loop' && cx > 30 && cx < 220 && cz > -220 && cz < -35) continue;
 
         if (isNearRoad(cx, cz, Math.max(w, d) * 0.55)) continue;
 
@@ -402,22 +457,6 @@ export function CityWorld({
       if (billboardRef.current.instanceColor) billboardRef.current.instanceColor.needsUpdate = true;
     }
 
-    if (poleRef.current && bulbRef.current) {
-      layout.poles.forEach((p, i) => {
-        dummy.position.set(p.x, 5.2, p.z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        poleRef.current!.setMatrixAt(i, dummy.matrix);
-
-        dummy.position.set(p.x, 10.6, p.z);
-        dummy.updateMatrix();
-        bulbRef.current!.setMatrixAt(i, dummy.matrix);
-      });
-      poleRef.current.instanceMatrix.needsUpdate = true;
-      bulbRef.current.instanceMatrix.needsUpdate = true;
-    }
-
     if (dashRef.current) {
       layout.dashes.forEach((d, i) => {
         dummy.position.set(d.x, 0.03, d.z);
@@ -473,7 +512,6 @@ export function CityWorld({
           maxZ: palm.z + 0.45,
         });
       }
-      collisionWorld.setGlbObstacles([]);
       collisionWorld.setProceduralObstacles(boxes);
       return () => {
         collisionWorld.setProceduralObstacles([]);
@@ -594,15 +632,10 @@ export function CityWorld({
         </instancedMesh>
       )}
 
-      {/* Street Lamp Poles & Warm Amber Globes */}
-      <instancedMesh ref={poleRef} args={[undefined, undefined, layout.poles.length]}>
-        <cylinderGeometry args={[0.14, 0.22, 10.4, 6]} />
-        <meshStandardMaterial color="#1e293b" metalness={0.7} roughness={0.3} />
-      </instancedMesh>
-      <instancedMesh ref={bulbRef} args={[undefined, undefined, layout.poles.length]}>
-        <sphereGeometry args={[0.5, 8, 8]} />
-        <meshBasicMaterial color={isSunset ? '#fb923c' : '#fbbf24'} />
-      </instancedMesh>
+      {/* Real 3D Street Lamps using victorian-gas-lamp.glb (instanced across all avenues) */}
+      <Suspense fallback={null}>
+        <InstancedVictorianLamps poles={layout.poles} />
+      </Suspense>
 
       {/* Palm Trees (Miami / LA / Las Vegas) */}
       {layout.palms.length > 0 && (
@@ -630,8 +663,11 @@ export function CityWorld({
         </mesh>
       )}
 
-      {/* Custom Signature Landmarks per City (NY LED Screens, Vegas Casinos/Pyramid, Miami Deco, Chicago El Train, LA Sign, Seattle Wheel) */}
+      {/* Custom Signature Landmarks per City */}
       <CityLandmarks cityId={city.id} />
+
+      {/* Real 3D Modular GLB Buildings, Houses, Schools, Stadium, Hospital, Palms & Street Furniture */}
+      <ModularDistrictProps cityId={city.id} previewOnly={previewOnly} />
 
       {/* Living City Details & Smashables only in active Race (keeps Menu/Garage VRAM ultra-light) */}
       {!previewOnly && <LivingCityDetails cityId={city.id} highQuality={highQuality} />}

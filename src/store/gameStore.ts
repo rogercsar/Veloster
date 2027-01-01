@@ -32,18 +32,18 @@ export const NEON_PALETTE = [
   '#ffffff',
 ];
 
-/** Unlock prices (first 4 vehicles are free; faster supercars unlock with race credits) */
+/** Unlock prices (only 2 starter cars are free; remaining 8 unlock as you earn race credits) */
 export const VEHICLE_PRICES: Record<string, number> = {
+  'shaker-hood-coupe': 0,
   'classic-rally-car': 0,
-  'touring-race-car': 0,
-  'touring-race-sedan': 0,
-  'vintage-touring-coupe': 0,
-  'stock-pickup-racer': 1200,
-  'vintage-stock-car': 1800,
-  'race-pace-car': 2500,
-  'oval-stock-car': 3200,
-  'gt-endurance-car': 4200,
-  'american-v8-supercar': 6000,
+  'vintage-touring-coupe': 1500,
+  'stock-pickup-racer': 2200,
+  'touring-race-sedan': 3000,
+  'vintage-stock-car': 3800,
+  'touring-race-car': 4800,
+  'oval-stock-car': 6000,
+  'gt-endurance-car': 8000,
+  'american-v8-supercar': 11000,
 };
 
 export const UPGRADE_COSTS = [800, 1600, 2800];
@@ -130,7 +130,7 @@ interface GameState {
 }
 
 const SETTINGS_STORAGE_KEY = 'veloster_settings_v1';
-const PROFILE_STORAGE_KEY = 'veloster_profile_v2';
+const PROFILE_STORAGE_KEY = 'veloster_profile_v3';
 
 function detectMobileDefaultQuality(): GraphicsQuality {
   if (typeof window === 'undefined') return 'high';
@@ -162,7 +162,7 @@ const DEFAULT_UNLOCKED = Object.entries(VEHICLE_PRICES)
 
 function loadProfile(): PersistedProfile {
   const defaults: PersistedProfile = {
-    credits: 1500,
+    credits: 400,
     unlockedVehicleIds: DEFAULT_UNLOCKED,
     careerCompletedCities: [],
     careerMedals: {},
@@ -235,10 +235,7 @@ const INITIAL_TELEMETRY: TelemetryState = {
 };
 
 const initialProfile = loadProfile();
-const defaultVehicleId =
-  initialProfile.unlockedVehicleIds.includes('touring-race-car')
-    ? 'touring-race-car'
-    : VEHICLES_REGISTRY[0].id;
+const defaultVehicleId = 'shaker-hood-coupe';
 
 export const useGameStore = create<GameState>((set, get) => ({
   screen: 'menu',

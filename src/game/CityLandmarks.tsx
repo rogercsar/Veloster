@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { useGameStore } from '../store/gameStore';
 
@@ -342,53 +343,50 @@ function MiamiLandmarks() {
   );
 }
 
-/** Chicago: Animated Elevated "El" Metro Train + Twin-Antenna Willis Tower */
-function ChicagoLandmarks() {
+/** Real 3D Chicago "El" Train built from intercity-coach.glb gliding across the viaduct */
+function ChicagoElTrain() {
+  const { scene } = useGLTF('./models/predios/intercity-coach.glb');
   const trainRef = useRef<THREE.Group>(null);
+
+  const coaches = useMemo(() => [scene.clone(true), scene.clone(true)], [scene]);
 
   useFrame(({ clock }) => {
     if (useGameStore.getState().isPaused || !trainRef.current) return;
     const t = clock.getElapsedTime();
-    // Smoothly glide train across the elevated viaduct above z = -40
-    const x = ((t * 28) % 240) - 120;
+    const x = ((t * 26) % 280) - 140;
     trainRef.current.position.x = x;
   });
 
+  return (
+    <group ref={trainRef} position={[0, 11.1, -40]}>
+      <primitive object={coaches[0]} position={[-14, 0, 0]} rotation={[0, Math.PI / 2, 0]} />
+      <primitive object={coaches[1]} position={[14, 0, 0]} rotation={[0, Math.PI / 2, 0]} />
+    </group>
+  );
+}
+
+/** Chicago: Animated Elevated "El" Metro Train + Twin-Antenna Willis Tower */
+function ChicagoLandmarks() {
   return (
     <group>
       {/* Elevated "El" Steel Viaducts */}
       {[-40, -180, -340].map((zPos) => (
         <group key={zPos} position={[0, 0, zPos]}>
           <mesh position={[0, 9.5, 0]}>
-            <boxGeometry args={[180, 1.8, 7.5]} />
+            <boxGeometry args={[200, 1.8, 7.5]} />
             <meshStandardMaterial color="#334155" metalness={0.75} roughness={0.35} />
           </mesh>
           <mesh position={[0, 10.5, 0]}>
-            <boxGeometry args={[180, 0.25, 7.8]} />
+            <boxGeometry args={[200, 0.25, 7.8]} />
             <meshBasicMaterial color="#fbbf24" />
           </mesh>
         </group>
       ))}
 
-      {/* Animated Glowing "El" Metro Train gliding across the front viaduct */}
-      <group ref={trainRef} position={[0, 12.1, -40]}>
-        {[-12, 0, 12].map((carX) => (
-          <group key={carX} position={[carX, 0, 0]}>
-            <mesh>
-              <boxGeometry args={[10.5, 3.0, 2.8]} />
-              <meshStandardMaterial color="#94a3b8" metalness={0.8} roughness={0.25} />
-            </mesh>
-            <mesh position={[0, 0.3, 1.45]}>
-              <planeGeometry args={[9.2, 1.1]} />
-              <meshBasicMaterial color="#fef08a" />
-            </mesh>
-            <mesh position={[0, 0.3, -1.45]} rotation={[0, Math.PI, 0]}>
-              <planeGeometry args={[9.2, 1.1]} />
-              <meshBasicMaterial color="#fef08a" />
-            </mesh>
-          </group>
-        ))}
-      </group>
+      {/* Real 3D Intercity Coach Train gliding across the front viaduct */}
+      <Suspense fallback={null}>
+        <ChicagoElTrain />
+      </Suspense>
 
       {/* Willis-Style Stepped Twin-Antenna Skyscraper */}
       <group position={[95, 0, -200]}>

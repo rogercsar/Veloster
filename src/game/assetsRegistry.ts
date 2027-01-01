@@ -114,18 +114,18 @@ export const VEHICLES_REGISTRY: VehicleAsset[] = [
     dimensions: [2.165, 1.843, 5.028],
   },
   {
-    id: 'race-pace-car',
-    name: 'Interceptor Pace',
-    category: 'Pursuit Spec',
-    file: 'race-pace-car.glb',
-    url: './models/veiculos/race-pace-car.glb',
+    id: 'shaker-hood-coupe',
+    name: 'Shaker Hood Coupe',
+    category: 'Street Muscle',
+    file: 'shaker-hood-coupe.glb',
+    url: './models/veiculos/shaker-hood-coupe.glb',
     scale: 1.0,
     rotation: [0, Math.PI, 0],
     yOffset: 0,
-    accentColor: '#facc15',
+    accentColor: '#ff7a18',
     unlockedByDefault: true,
-    stats: { topSpeedKmh: 305, acceleration: 91, handling: 86, nitroPower: 92 },
-    dimensions: [2.105, 1.872, 4.811],
+    stats: { topSpeedKmh: 308, acceleration: 92, handling: 88, nitroPower: 93 },
+    dimensions: [2.04, 1.72, 4.97],
   },
   {
     id: 'oval-stock-car',
@@ -295,7 +295,7 @@ export const TRAFFIC_VEHICLE_URLS: string[] = [
   './models/passeio/seventies-pickup-truck.glb',
 ];
 
-/** Preload only the default vehicle on boot to keep mobile RAM & startup fast */
+/** Preload the default showcase vehicle on boot to keep mobile RAM & startup fast */
 export function preloadDefaultAssets(): void {
-  useGLTF.preload(VEHICLES_REGISTRY[0].url);
+  useGLTF.preload('./models/veiculos/shaker-hood-coupe.glb');
 }
