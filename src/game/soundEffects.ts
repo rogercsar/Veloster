@@ -4,6 +4,7 @@ let audioCtx: AudioContext | null = null;
 let lastHornTime = 0;
 let lastClickTime = 0;
 let lastSnarlTime = 0;
+let lastCrashTime = 0;
 let startupPlayed = false;
 
 function getAudioContext(): AudioContext | null {
@@ -23,10 +24,7 @@ function getAudioContext(): AudioContext | null {
 let introAudio: HTMLAudioElement | null = null;
 let introUnlockCleanup: (() => void) | null = null;
 
-/**
- * Plays the official intro.mp3 music during the Loading Screen.
- * If browser autoplay policy blocks initial audio, unlocks immediately on the first gesture.
- */
+/** Plays the official intro.mp3 music during the Loading Screen. */
 export function playStartupIntroSound(): void {
   if (startupPlayed || !useGameStore.getState().settings.soundEnabled) return;
   startupPlayed = true;
@@ -79,9 +77,7 @@ export function stopStartupIntroSound(): void {
   }, 35);
 }
 
-/**
- * Crisp, tactile futuristic racing UI button click sound.
- */
+/** Crisp futuristic racing UI button click sound */
 export function playUiClick(): void {
   if (!useGameStore.getState().settings.soundEnabled) return;
   const nowMs = performance.now();
@@ -108,9 +104,96 @@ export function playUiClick(): void {
   osc.stop(now + 0.065);
 }
 
-/**
- * Plays the real car_horn.wav sample when a traffic driver brakes for the player.
- */
+/** Metallic arcade collision impact thud + scrape */
+export function playCollisionSound(intensity = 0.7): void {
+  if (!useGameStore.getState().settings.soundEnabled) return;
+  const nowMs = performance.now();
+  if (nowMs - lastCrashTime < 220) return;
+  lastCrashTime = nowMs;
+
+  const ctx = getAudioContext();
+  if (!ctx || ctx.state !== 'running') return;
+
+  const now = ctx.currentTime;
+  const clamped = Math.max(0.25, Math.min(1, intensity));
+
+  // Low punch thud
+  const thud = ctx.createOscillator();
+  const thudGain = ctx.createGain();
+  thud.type = 'sine';
+  thud.frequency.setValueAtTime(140 * clamped + 50, now);
+  thud.frequency.exponentialRampToValueAtTime(32, now + 0.18);
+  thudGain.gain.setValueAtTime(0.28 * clamped, now);
+  thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+  thud.connect(thudGain);
+  thudGain.connect(ctx.destination);
+  thud.start(now);
+  thud.stop(now + 0.24);
+
+  // Short noise burst for metal crunch
+  const bufferSize = Math.floor(ctx.sampleRate * 0.16);
+  const noiseBuf = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+  const data = noiseBuf.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+  }
+  const noise = ctx.createBufferSource();
+  noise.buffer = noiseBuf;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(1100, now);
+  const nGain = ctx.createGain();
+  nGain.gain.setValueAtTime(0.22 * clamped, now);
+  nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+  noise.connect(filter);
+  filter.connect(nGain);
+  nGain.connect(ctx.destination);
+  noise.start(now);
+}
+
+/** Crisp uplifting chime when crossing a checkpoint */
+export function playCheckpointChime(): void {
+  if (!useGameStore.getState().settings.soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx || ctx.state !== 'running') return;
+  const now = ctx.currentTime;
+  [587.33, 880].forEach((freq, i) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now + i * 0.06);
+    g.gain.setValueAtTime(0.001, now + i * 0.06);
+    g.gain.exponentialRampToValueAtTime(0.11, now + i * 0.06 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.22);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(now + i * 0.06);
+    osc.stop(now + i * 0.06 + 0.24);
+  });
+}
+
+/** Celebratory chord when crossing the Finish Line */
+export function playFinishFanfare(): void {
+  if (!useGameStore.getState().settings.soundEnabled) return;
+  const ctx = getAudioContext();
+  if (!ctx || ctx.state !== 'running') return;
+  const now = ctx.currentTime;
+  [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now + i * 0.07);
+    g.gain.setValueAtTime(0.001, now + i * 0.07);
+    g.gain.exponentialRampToValueAtTime(0.12, now + i * 0.07 + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.55);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(now + i * 0.07);
+    osc.stop(now + i * 0.07 + 0.6);
+  });
+}
+
+/** Plays the real car_horn.wav sample when a traffic driver brakes for the player */
 export function playCarHorn(pitchOffset = 1.0): void {
   if (!useGameStore.getState().settings.soundEnabled) return;
   const nowMs = performance.now();
@@ -158,11 +241,35 @@ export function playNitroSnarl(): void {
  * Continuous race audio controller:
  * - beast_growl.mp3 looped with real-time RPM pitch & throttle volume modulation
  * - city_traffic_loop.mp3 looped softly as urban ambient bed
+ * - Web Audio filtered tire-screech node activated smoothly during Drift
  */
 class RaceAudioEngine {
   private engineAudio: HTMLAudioElement | null = null;
   private cityAmbientAudio: HTMLAudioElement | null = null;
+  private driftOsc: OscillatorNode | null = null;
+  private driftGain: GainNode | null = null;
   private active = false;
+
+  private ensureDriftNode(): void {
+    if (this.driftGain) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(980, ctx.currentTime);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1650, ctx.currentTime);
+    filter.Q.setValueAtTime(5.5, ctx.currentTime);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    this.driftOsc = osc;
+    this.driftGain = gain;
+  }
 
   start(): void {
     if (!useGameStore.getState().settings.soundEnabled) {
@@ -184,7 +291,13 @@ class RaceAudioEngine {
     void this.cityAmbientAudio.play().catch(() => {});
   }
 
-  update(rpm: number, speedKmh: number, isAccelerating: boolean, isNitro: boolean): void {
+  update(
+    rpm: number,
+    speedKmh: number,
+    isAccelerating: boolean,
+    isNitro: boolean,
+    isDrifting = false
+  ): void {
     const enabled = useGameStore.getState().settings.soundEnabled;
     if (!enabled) {
       if (this.active) this.stop();
@@ -211,11 +324,27 @@ class RaceAudioEngine {
     if (this.cityAmbientAudio && this.cityAmbientAudio.paused) {
       void this.cityAmbientAudio.play().catch(() => {});
     }
+
+    // Smooth tire screech during drift
+    if (isDrifting && speedKmh > 40) {
+      this.ensureDriftNode();
+      const ctx = getAudioContext();
+      if (ctx && this.driftGain && this.driftOsc) {
+        this.driftOsc.frequency.setTargetAtTime(880 + Math.min(450, speedKmh * 1.4), ctx.currentTime, 0.08);
+        this.driftGain.gain.setTargetAtTime(0.045, ctx.currentTime, 0.06);
+      }
+    } else if (this.driftGain) {
+      const ctx = getAudioContext();
+      if (ctx) this.driftGain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    }
   }
 
   pause(): void {
     this.engineAudio?.pause();
     this.cityAmbientAudio?.pause();
+    if (this.driftGain && audioCtx) {
+      this.driftGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.03);
+    }
   }
 
   stop(): void {
@@ -227,6 +356,9 @@ class RaceAudioEngine {
     if (this.cityAmbientAudio) {
       this.cityAmbientAudio.pause();
       this.cityAmbientAudio.currentTime = 0;
+    }
+    if (this.driftGain && audioCtx) {
+      this.driftGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.03);
     }
   }
 }

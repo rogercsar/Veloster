@@ -40,7 +40,13 @@ export function RaceHud() {
   const arrowDeg = (telemetry.offRouteArrowAngle * 180) / Math.PI;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-4">
+    <>
+      {/* Zero-GPU-Cost Radial Nitro Speed Lines */}
+      {telemetry.isNitroActive && (
+        <div className="pointer-events-none fixed inset-0 z-10 nitro-speed-lines animate-pulse" />
+      )}
+
+      <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-4">
       {/* Top Bar: Corner-tucked Telemetry (Left & Right) so the center road stays 100% clear */}
       <div className="flex items-start justify-between gap-2">
         {/* Top-Left: Timer + Distance (+ Compact Minimap on Mobile) */}
@@ -227,5 +233,6 @@ export function RaceHud() {
       {/* Mobile / Touch Virtual Analog (Bottom-Left) + PS2 Pads (Bottom-Right) */}
       <MobileControls />
     </div>
+    </>
   );
 }

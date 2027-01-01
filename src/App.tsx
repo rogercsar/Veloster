@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { preloadDefaultAssets } from './game/assetsRegistry';
-import { RaceScene } from './game/RaceScene';
-import { ShowroomScene } from './game/ShowroomScene';
+import { GameCanvas } from './game/GameCanvas';
 import { RaceHud } from './components/hud/RaceHud';
 import { RaceCountdown } from './components/hud/RaceCountdown';
 import { MainMenu } from './components/menus/MainMenu';
@@ -19,10 +18,20 @@ import { useGameStore } from './store/gameStore';
 
 export function App() {
   const screen = useGameStore((s) => s.screen);
+  const setScreen = useGameStore((s) => s.setScreen);
+  const setPendingInviteRoom = useGameStore((s) => s.setPendingInviteRoom);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
 
   useEffect(() => {
     preloadDefaultAssets();
+
+    // Detect shareable P2P room invite link (?room=4829)
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room');
+    if (roomParam) {
+      setPendingInviteRoom(roomParam.replace(/\D/g, '').slice(0, 6));
+      setScreen('multiplayer');
+    }
 
     // Global crisp racing UI click SFX on every button press
     const onGlobalClick = (e: MouseEvent) => {
@@ -33,7 +42,7 @@ export function App() {
     };
     document.addEventListener('click', onGlobalClick, true);
     return () => document.removeEventListener('click', onGlobalClick, true);
-  }, []);
+  }, [setPendingInviteRoom, setScreen]);
 
   const handleLoadingComplete = useCallback(() => {
     setIsInitialLoading(false);
@@ -43,17 +52,15 @@ export function App() {
     }
   }, []);
 
-  const isRacingView = screen === 'racing' || screen === 'finished';
-
   return (
     <main className="fixed inset-0 w-full h-full overflow-hidden bg-veloster-navy">
-      {/* 3D Canvas Layer */}
+      {/* Single Persistent 3D WebGL Canvas (zero context recreation between Menu & Race) */}
       <div className="absolute inset-0 z-0">
-        {isRacingView ? <RaceScene /> : <ShowroomScene />}
+        <GameCanvas />
       </div>
 
       {/* Subtle Vignette for Urban Racing Contrast */}
-      <div className="pointer-events-none fixed inset-0 z-10 bg-gradient-to-t from-veloster-navy/70 via-transparent to-veloster-navy/45" />
+      <div className="pointer-events-none fixed inset-0 z-10 bg-gradient-to-t from-veloster-navy/65 via-transparent to-veloster-navy/35" />
 
       {/* Initial Splash / Loading Screen */}
       {isInitialLoading && <LoadingScreen onComplete={handleLoadingComplete} />}

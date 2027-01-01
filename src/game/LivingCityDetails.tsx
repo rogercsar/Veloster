@@ -6,7 +6,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { PEDESTRIAN_MODEL_URL, TRAFFIC_VEHICLE_URLS } from './assetsRegistry';
 import { extractWheelRig, updateWheelRig } from './wheelRig';
 import { collisionWorld } from './collisionWorld';
-import { liveCarImpactRef } from './runtimeRefs';
+import { liveCarImpactRef, trafficSignalRef } from './runtimeRefs';
 import { playCarHorn } from './soundEffects';
 import { useGameStore } from '../store/gameStore';
 
@@ -222,6 +222,22 @@ function TrafficVehicleInstance({ agent, id }: { agent: TrafficCarAgent; id: str
     const lateralDist = Math.abs(-toPlayerX * fwdZ + toPlayerZ * fwdX);
     const playerInFront = isRacing && forwardDist > 1.5 && forwardDist < 28 && lateralDist < 4.4;
 
+    // Check red traffic light right ahead of major intersections (z = 0, -260, -480 or x = 0, ±280)
+    const isRedForMe =
+      (agent.axis === 'z' && !trafficSignalRef.nsGreen) ||
+      (agent.axis === 'x' && !trafficSignalRef.ewGreen);
+    let stoppedAtRedLight = false;
+    if (isRedForMe) {
+      const stops = agent.axis === 'z' ? [0, -260, -480] : [-280, 0, 280];
+      for (const stopCoord of stops) {
+        const distToStop = (stopCoord - posRef.current) * agent.dir;
+        if (distToStop > 18 && distToStop < 29) {
+          stoppedAtRedLight = true;
+          break;
+        }
+      }
+    }
+
     if (playerInFront) {
       // Slam the brakes & honk the horn!
       currentSpeedRef.current = Math.max(0, currentSpeedRef.current - 42 * dt);
@@ -229,6 +245,9 @@ function TrafficVehicleInstance({ agent, id }: { agent: TrafficCarAgent; id: str
         wasBlockedRef.current = true;
         playCarHorn(pitchOffset);
       }
+    } else if (stoppedAtRedLight) {
+      wasBlockedRef.current = false;
+      currentSpeedRef.current = Math.max(0, currentSpeedRef.current - 28 * dt);
     } else {
       wasBlockedRef.current = false;
       // Smoothly accelerate back to cruising speed
@@ -275,8 +294,28 @@ function TrafficVehicleInstance({ agent, id }: { agent: TrafficCarAgent; id: str
 export function LivingCityDetails({ cityId, highQuality = true }: LivingCityDetailsProps) {
   const crosswalkRef = useRef<THREE.InstancedMesh>(null);
   const lightPoolRef = useRef<THREE.InstancedMesh>(null);
+  const redBulbRefs = useRef<Array<THREE.MeshBasicMaterial | null>>([]);
+  const yellowBulbRefs = useRef<Array<THREE.MeshBasicMaterial | null>>([]);
+  const greenBulbRefs = useRef<Array<THREE.MeshBasicMaterial | null>>([]);
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
+
+  // Functional 12-second urban traffic light cycle (N-S green 5s -> yellow 1s -> E-W green 5s -> yellow 1s)
+  useFrame(({ clock }) => {
+    if (useGameStore.getState().isPaused) return;
+    const phase = clock.getElapsedTime() % 12;
+    const nsGreen = phase < 5;
+    const yellow = (phase >= 5 && phase < 6) || phase >= 11;
+    const ewGreen = phase >= 6 && phase < 11;
+
+    trafficSignalRef.nsGreen = nsGreen;
+    trafficSignalRef.ewGreen = ewGreen;
+    trafficSignalRef.yellow = yellow;
+
+    redBulbRefs.current.forEach((m) => m && m.color.set(!nsGreen && !yellow ? '#ef4444' : '#3b0a0a'));
+    yellowBulbRefs.current.forEach((m) => m && m.color.set(yellow ? '#facc15' : '#422006'));
+    greenBulbRefs.current.forEach((m) => m && m.color.set(nsGreen ? '#22c55e' : '#052e16'));
+  });
 
   const data = useMemo(() => {
     let seed = cityId.split('').reduce((acc, ch) => acc + ch.charCodeAt(0) * 41, 777);
@@ -483,15 +522,30 @@ export function LivingCityDetails({ cityId, highQuality = true }: LivingCityDeta
           </mesh>
           <mesh position={[-6.5, 8.65, 0.28]}>
             <sphereGeometry args={[0.16, 8, 8]} />
-            <meshBasicMaterial color={idx % 2 === 0 ? '#ef4444' : '#450a0a'} />
+            <meshBasicMaterial
+              ref={(el) => {
+                redBulbRefs.current[idx] = el;
+              }}
+              color="#3b0a0a"
+            />
           </mesh>
           <mesh position={[-6.5, 8.1, 0.28]}>
             <sphereGeometry args={[0.16, 8, 8]} />
-            <meshBasicMaterial color="#f59e0b" />
+            <meshBasicMaterial
+              ref={(el) => {
+                yellowBulbRefs.current[idx] = el;
+              }}
+              color="#422006"
+            />
           </mesh>
           <mesh position={[-6.5, 7.55, 0.28]}>
             <sphereGeometry args={[0.16, 8, 8]} />
-            <meshBasicMaterial color={idx % 2 === 1 ? '#22c55e' : '#052e16'} />
+            <meshBasicMaterial
+              ref={(el) => {
+                greenBulbRefs.current[idx] = el;
+              }}
+              color="#22c55e"
+            />
           </mesh>
         </group>
       ))}

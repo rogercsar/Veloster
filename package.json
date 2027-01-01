@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "sync-assets": "node scripts/sync-assets.mjs"
+    "sync-assets": "node scripts/sync-assets.mjs",
+    "optimize-models": "node scripts/optimize-models.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^9.121.4",

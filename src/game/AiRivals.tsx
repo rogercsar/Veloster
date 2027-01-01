@@ -5,7 +5,7 @@ import { VEHICLES_REGISTRY, type VehicleAsset } from './assetsRegistry';
 import type { CityRoute } from './routes';
 import { VehicleModel, type VehicleMotionRef } from './VehicleModel';
 import { collisionWorld } from './collisionWorld';
-import { aiProgressRef } from './runtimeRefs';
+import { aiProgressRef, livePlayerProgressRef } from './runtimeRefs';
 import { useGameStore, type GameMode } from '../store/gameStore';
 
 interface AiRivalState {
@@ -121,10 +121,20 @@ export function AiRivals({ route, runId, mode }: AiRivalsProps) {
         const turnRate = Math.max(-2.6, Math.min(2.6, angleDiff * 3.8));
         ai.heading += turnRate * dt;
 
-        // Cornering speed modulation so AI carves turns believably
+        // Cornering speed modulation + smooth arcade rubber-banding & straightaway Nitro
         const cornerFactor = Math.max(0.52, 1 - Math.abs(angleDiff) * 0.45);
-        const targetSpeed = ai.maxSpeed * cornerFactor;
-        const accel = ai.speed < targetSpeed ? 22 : -30;
+        const cpDiff = livePlayerProgressRef.checkpointIdx - ai.checkpointIdx;
+        let rubberMult = 1.0;
+        if (cpDiff > 0 || (cpDiff === 0 && livePlayerProgressRef.distanceToNext + 25 < dist)) {
+          // AI is behind player: push harder + straightaway Nitro
+          rubberMult = Math.abs(angleDiff) < 0.14 ? 1.22 : 1.12;
+        } else if (cpDiff < 0 || (cpDiff === 0 && dist + 55 < livePlayerProgressRef.distanceToNext)) {
+          // AI is far ahead: ease slightly so race stays thrilling
+          rubberMult = 0.88;
+        }
+
+        const targetSpeed = ai.maxSpeed * cornerFactor * rubberMult;
+        const accel = ai.speed < targetSpeed ? 25 : -30;
         ai.speed = Math.max(0, ai.speed + accel * dt);
       }
 

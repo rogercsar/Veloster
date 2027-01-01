@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { getVehicleById } from './assetsRegistry';
 import { VehicleModel, type VehicleMotionRef } from './VehicleModel';
@@ -62,11 +63,16 @@ export function RemotePlayerCar() {
         <VehicleModel vehicle={vehicle} showUnderglow motionRef={motionRef} />
       </Suspense>
 
-      {/* Overhead cyan online rival marker so you can spot your friend easily */}
+      {/* Overhead cyan online rival marker + floating player name tag */}
       <mesh position={[0, 3.0, 0]} rotation={[Math.PI, 0, 0]}>
-        <coneGeometry args={[0.42, 0.8, 4]} />
+        <coneGeometry args={[0.38, 0.72, 4]} />
         <meshBasicMaterial color="#38bdf8" />
       </mesh>
+      <Html position={[0, 3.7, 0]} center distanceFactor={26}>
+        <div className="pointer-events-none whitespace-nowrap rounded-full bg-veloster-navy/85 border border-sky-400/70 px-2.5 py-0.5 font-display text-[10px] font-bold text-sky-300 shadow-lg">
+          {remotePlayerRef.name}
+        </div>
+      </Html>
     </group>
   );
 }

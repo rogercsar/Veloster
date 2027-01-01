@@ -40,6 +40,7 @@ export interface P2PUiState {
   micEnabled: boolean;
   micMuted: boolean;
   voiceActive: boolean;
+  opponentFinishTimeMs: number | null;
   error: string | null;
 }
 
@@ -49,6 +50,7 @@ type StartRaceHandler = (cityId: string) => void;
 type P2PMessage =
   | { type: 'hello'; name: string; vehicleId: string }
   | { type: 'start'; cityId: string }
+  | { type: 'finish'; timeMs: number }
   | {
       type: 'state';
       x: number;
@@ -83,6 +85,7 @@ class P2PMultiplayerManager {
     micEnabled: false,
     micMuted: false,
     voiceActive: false,
+    opponentFinishTimeMs: null,
     error: null,
   };
 
@@ -161,7 +164,12 @@ class P2PMultiplayerManager {
           opponentVehicleId: msg.vehicleId,
         });
       } else if (msg.type === 'start') {
+        this.updateState({ opponentFinishTimeMs: null });
+        remotePlayerRef.finished = false;
         this.onRaceStart?.(msg.cityId);
+      } else if (msg.type === 'finish') {
+        remotePlayerRef.finished = true;
+        this.updateState({ opponentFinishTimeMs: msg.timeMs });
       } else if (msg.type === 'state') {
         remotePlayerRef.connected = true;
         remotePlayerRef.x = msg.x;
@@ -281,8 +289,16 @@ class P2PMultiplayerManager {
   }
 
   broadcastRaceStart(cityId: string): void {
+    this.updateState({ opponentFinishTimeMs: null });
+    remotePlayerRef.finished = false;
     if (this.dataConn?.open) {
       this.dataConn.send({ type: 'start', cityId } satisfies P2PMessage);
+    }
+  }
+
+  sendFinish(timeMs: number): void {
+    if (this.dataConn?.open) {
+      this.dataConn.send({ type: 'finish', timeMs } satisfies P2PMessage);
     }
   }
 

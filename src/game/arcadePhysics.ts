@@ -46,6 +46,12 @@ export function createInitialPhysicsState(
   };
 }
 
+export interface PhysicsStepResult {
+  impactIntensity: number;
+  impactX: number;
+  impactZ: number;
+}
+
 /**
  * Lightweight, responsive Need-for-Speed style arcade physics step.
  * No invisible world boundaries — complete open-city freedom.
@@ -56,7 +62,7 @@ export function stepArcadePhysics(
   stats: VehicleStats,
   dt: number,
   steeringSensitivity = 1.0
-): void {
+): PhysicsStepResult {
   const clampedDt = Math.min(dt, 0.05);
 
   // Convert car stats to physical parameters (m/s)
@@ -173,19 +179,25 @@ export function stepArcadePhysics(
   state.x += (forwardX * state.speed + rightX * state.lateralSpeed) * clampedDt;
   state.z += (forwardZ * state.speed + rightZ * state.lateralSpeed) * clampedDt;
 
-  // Resolve collisions against GLB city obstacles (buildings, poles, tables, chairs) & procedural props
+  // Resolve collisions against city obstacles & live vehicles
+  let impactIntensity = 0;
+  let impactX = state.x;
+  let impactZ = state.z;
+  const preImpactSpeed = Math.abs(state.speed);
+
   const col = collisionWorld.resolveCircle(state.x, state.z, 1.35);
   if (col.hit) {
     state.x = col.x;
     state.z = col.z;
-    // Dot product between travel direction and obstacle surface normal
+    impactX = state.x - col.normalX * 1.1;
+    impactZ = state.z - col.normalZ * 1.1;
+    impactIntensity = Math.min(1, preImpactSpeed / 38);
+
     const travelDot = (forwardX * col.normalX + forwardZ * col.normalZ) * Math.sign(state.speed || 1);
     if (travelDot < -0.55) {
-      // Head-on impact: arcade bounce-back & speed absorption
       state.speed = -state.speed * 0.25;
       state.lateralSpeed = 0;
     } else if (travelDot < 0) {
-      // Glancing wall-scrape: scrub some speed and slide cleanly along the surface
       state.speed *= 0.82;
       state.lateralSpeed *= 0.35;
     }
@@ -195,6 +207,8 @@ export function stepArcadePhysics(
   const targetRoll = -state.steerSmoothed * Math.min(1, absSpeed / 35) * (canDrift ? 0.085 : 0.05);
   state.pitch += (targetPitch - state.pitch) * Math.min(1, 8 * clampedDt);
   state.roll += (targetRoll - state.roll) * Math.min(1, 8 * clampedDt);
+
+  return { impactIntensity, impactX, impactZ };
 }
 
 /** Derive arcade RPM (0..1) and Gear (-1, 1..6) from speed */

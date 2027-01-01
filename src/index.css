@@ -45,4 +45,16 @@
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
+
+  .nitro-speed-lines {
+    background:
+      radial-gradient(circle at 50% 50%, transparent 45%, rgba(255, 122, 24, 0.16) 78%, rgba(56, 189, 248, 0.28) 100%),
+      repeating-conic-gradient(
+        from 0deg at 50% 50%,
+        rgba(255, 255, 255, 0.09) 0deg 1.5deg,
+        transparent 1.5deg 12deg
+      );
+    mask-image: radial-gradient(circle at 50% 50%, transparent 46%, black 82%);
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 46%, black 82%);
+  }
 }

@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Check,
   Copy,
+  Link2,
   Mic,
   MicOff,
   Play,
@@ -18,14 +19,23 @@ export function MultiplayerModal() {
   const selectedCityId = useGameStore((s) => s.selectedCityId);
   const selectedVehicleId = useGameStore((s) => s.selectedVehicleId);
   const playerName = useGameStore((s) => s.settings.playerName);
+  const pendingInviteRoom = useGameStore((s) => s.pendingInviteRoom);
+  const setPendingInviteRoom = useGameStore((s) => s.setPendingInviteRoom);
   const startRace = useGameStore((s) => s.startRace);
   const setScreen = useGameStore((s) => s.setScreen);
 
   const [p2p, setP2P] = useState<P2PUiState>(() => p2pManager.getState());
-  const [joinCode, setJoinCode] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [joinCode, setJoinCode] = useState(() => pendingInviteRoom ?? '');
+  const [copied, setCopied] = useState<'code' | 'link' | null>(null);
 
   const city = getCityById(selectedCityId);
+
+  useEffect(() => {
+    if (pendingInviteRoom) {
+      setJoinCode(pendingInviteRoom);
+      setPendingInviteRoom(null);
+    }
+  }, [pendingInviteRoom, setPendingInviteRoom]);
 
   useEffect(() => {
     const unsub = p2pManager.subscribe(setP2P);
@@ -37,11 +47,19 @@ export function MultiplayerModal() {
     };
   }, [startRace]);
 
-  const handleCopy = () => {
+  const handleCopyCode = () => {
     if (!p2p.roomCode) return;
     void navigator.clipboard?.writeText(p2p.roomCode).catch(() => {});
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    setCopied('code');
+    window.setTimeout(() => setCopied(null), 1800);
+  };
+
+  const handleCopyInviteLink = () => {
+    if (!p2p.roomCode) return;
+    const url = `${window.location.origin}${window.location.pathname}?room=${p2p.roomCode}`;
+    void navigator.clipboard?.writeText(url).catch(() => {});
+    setCopied('link');
+    window.setTimeout(() => setCopied(null), 2000);
   };
 
   const handleHostLaunch = () => {
@@ -150,11 +168,27 @@ export function MultiplayerModal() {
                 </div>
               </div>
               <button
-                onClick={handleCopy}
+                onClick={handleCopyCode}
                 className="rounded-xl bg-white/10 hover:bg-white/20 p-2 text-white transition"
                 title="Copiar código"
               >
-                {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                {copied === 'code' ? (
+                  <Check className="w-4 h-4 text-emerald-400" />
+                ) : (
+                  <Copy className="w-4 h-4" />
+                )}
+              </button>
+              <button
+                onClick={handleCopyInviteLink}
+                className="rounded-xl bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 px-2.5 py-2 text-sky-300 text-[11px] font-bold flex items-center gap-1 transition"
+                title="Copiar link de convite (?room=)"
+              >
+                {copied === 'link' ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <Link2 className="w-3.5 h-3.5" />
+                )}
+                <span>{copied === 'link' ? 'Link Copiado!' : 'Link'}</span>
               </button>
             </div>
 
