@@ -1,4 +1,4 @@
-const CACHE_NAME = 'veloster-pwa-v2';
+const CACHE_NAME = 'veloster-pwa-v3';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -38,11 +38,13 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Cache-first for heavy 3D .glb models, HDRI skies, sounds, and images (strictly status 200)
+  // Never intercept audio files (/sounds/) so Chrome's native media cache & Range requests never hit ERR_CACHE_READ_FAILURE
+  if (url.pathname.includes('/sounds/')) return;
+
+  // Cache-first for heavy 3D .glb models, HDRI skies, and images (strictly status 200)
   if (
     url.pathname.includes('/models/') ||
     url.pathname.includes('/skys/') ||
-    url.pathname.includes('/sounds/') ||
     url.pathname.includes('/images/')
   ) {
     event.respondWith(
